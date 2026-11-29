@@ -7,6 +7,7 @@ import 'plan.dart';
 import 'discovery.dart';
 import 'public_feed.dart';
 import 'backup.dart';
+import 'coaching.dart';
 
 @JS('fetch')
 external JSPromise<_Response> fetchBoard(JSString url, JSObject options);
@@ -936,6 +937,58 @@ class _DeskState extends State<Desk> {
     focus = mission.id;
     if (mission.active) mission.state = 'running';
   });
+  Future<void> showStepHelp(Mission mission) async {
+    final help = helpFor(mission);
+    final sections = [
+      (t('Kya', 'What'), help.what),
+      (t('Kyun', 'Why'), help.why),
+      (t('Kaise', 'How'), help.how),
+      (t('Kya seekho', 'Learn'), help.learn),
+      (t('Agla qadam', 'Next'), help.next),
+    ];
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t('Is step mein madad', 'Help with this step')),
+        scrollable: true,
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              t(
+                'Offline rehnumai • Tayyar rules, AI nahi. Notes kahin send nahi hote.',
+                'Offline guidance • Written rules, not AI. Your notes are not sent anywhere.',
+              ),
+            ),
+            for (final section in sections)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Semantics(
+                  container: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        section.$1,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text(word(section.$2)),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(t('Wapas', 'Back')),
+          ),
+        ],
+      ),
+    );
+  }
+
   List<Widget> guide(Mission m) => [
     Align(
       alignment: Alignment.centerLeft,
@@ -964,6 +1017,10 @@ class _DeskState extends State<Desk> {
       eyebrow(t('Step', 'Step') + ' ${m.step + 1} / ${m.steps.length}'),
       LinearProgressIndicator(value: m.step / m.steps.length),
       titleText(word(m.steps[m.step])),
+      link(
+        t('Is step mein madad', 'Help with this step'),
+        () => showStepHelp(m),
+      ),
       if (m.url.isNotEmpty)
         link(
           m.campus.isEmpty
