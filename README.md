@@ -6,7 +6,7 @@ Personal Flutter Web career planner. The first milestone runs entirely on your d
 
 ## Open the Windows preview
 
-Double-click **Start CareerOS.cmd** and open **http://127.0.0.1:4173** in Edge or Chrome. Keep that address for future visits so the browser can find your saved data. If the preview is already running, open the address directly.
+Double-click **Start CareerOS.cmd** in the project folder. It starts CareerOS and opens **http://127.0.0.1:4173/** in your default browser. Keep the launcher window open and use the same browser profile and address to see your saved data. If you opened `web/index.html` directly, go back to the project folder and use the launcher. [Online preview](https://salmanflash.github.io/CareerOS/)
 
 Select **Mauqay → Listing add karo**, enter a title and original HTTPS listing link, then choose **Mere saath karo** on Aaj. Work through the steps, save a note, and mark the mission complete. The Progress tab records your result. Two practice listings are marked DEMO and tracked separately. Completing a mission records your self-report. It does not submit an application.
 

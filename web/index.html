@@ -5,8 +5,16 @@
 <meta name="theme-color" content="#080611"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="description" content="CareerOS personal career planner">
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
-<title>CareerOS</title><style>html,body{background:#080611;color:#f7f2ff;font:18px system-ui}#boot{position:absolute;inset:44% 0 auto;text-align:center}</style></head>
-<body><div id="boot">CareerOS</div><script>
+<title>CareerOS</title><style>html,body{background:#080611;color:#f7f2ff;font:18px system-ui}#boot{position:absolute;inset:44% 16px auto;text-align:center}#file-help a{color:#b996ff}</style></head>
+<body><div id="boot">CareerOS
+<div id="file-help" hidden>
+  <p>Laptop par CareerOS kholne ke liye project folder mein <strong>Start CareerOS.cmd</strong> double-click karo.</p>
+  <p>Double-click <strong>Start CareerOS.cmd</strong> in the project folder to open CareerOS on Windows.</p>
+  <p><a href="http://127.0.0.1:4173/">Open laptop app</a> · <a href="https://salmanflash.github.io/CareerOS/">Open online preview</a></p>
+</div></div><script>
+if (location.protocol === 'file:') {
+  document.getElementById('file-help').hidden = false;
+} else {
 window.addEventListener('flutter-first-frame',()=>document.querySelector('#boot')?.remove());
 window.careerosDownloadCalendar = text => {
   const url = URL.createObjectURL(new Blob([text], {type:'text/calendar;charset=utf-8'}));
@@ -33,4 +41,11 @@ if ('serviceWorker' in navigator) window.addEventListener('load',async()=>{
   } catch { window.careerosOfflineStatus = 'unavailable'; }
 });
 else window.careerosOfflineStatus = 'unavailable';
-</script><script src="backup.js"></script><script src="flutter_bootstrap.js" async></script></body></html>
+for (const src of ['backup.js', 'flutter_bootstrap.js']) {
+  const script = document.createElement('script');
+  script.src = src;
+  script.async = false;
+  document.body.append(script);
+}
+}
+</script></body></html>
