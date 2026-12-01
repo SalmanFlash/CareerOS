@@ -71,4 +71,93 @@ void main() {
       throwsFormatException,
     );
   });
+
+  final event = {
+    'id': '10abf511-1fa0-4cbd-8ea4-613019c86617',
+    'name': 'Student AI Hackathon',
+    'url': 'https://hackalendar.com/e/student-ai',
+    'registrationUrl': 'https://organizer.example/register',
+    'startAt': '2026-12-02',
+    'registrationDeadline': null,
+    'cityLabel': 'Online',
+    'mode': 'online',
+    'themes': ['ai', 'student'],
+    'status': 'published',
+  };
+  test('hackathon feed keeps only safe, student-tagged published events', () {
+    final listings = parseBoard('hackathons', {
+      'data': [
+        event,
+        {...event, 'id': '20abf511-1fa0-4cbd-8ea4-613019c86617'},
+        {
+          ...event,
+          'id': '30abf511-1fa0-4cbd-8ea4-613019c86617',
+          'themes': ['ai'],
+        },
+        {
+          ...event,
+          'id': '40abf511-1fa0-4cbd-8ea4-613019c86617',
+          'status': 'draft',
+        },
+        {
+          ...event,
+          'id': '50abf511-1fa0-4cbd-8ea4-613019c86617',
+          'registrationUrl': 'javascript:alert(1)',
+        },
+      ],
+    });
+    expect(listings, hasLength(3));
+    final saved = listings.firstWhere(
+      (item) => item.id.endsWith('10abf511-1fa0-4cbd-8ea4-613019c86617'),
+    );
+    expect(saved.source, 'hackathons');
+    expect(saved.registrationDeadline, isNull);
+    expect(saved.registrationUrl, 'https://organizer.example/register');
+    expect(saved.broadLocation, isTrue);
+    final missingRegistration = listings.firstWhere(
+      (item) => item.id.contains('50abf511'),
+    );
+    expect(missingRegistration.registrationUrl, isNull);
+  });
+
+  test(
+    'hackathon pagination rejects repeated pages and unstable cursors',
+    () async {
+      final calls = <Uri>[];
+      final first = {
+        'data': [event],
+        'meta': {'offset': 0, 'total': 1, 'hasMore': true, 'nextOffset': 1},
+      };
+      await expectLater(
+        fetchBoardData('hackathons', (uri) async {
+          calls.add(uri);
+          return calls.length == 1
+              ? first
+              : {
+                  'data': [event],
+                  'meta': {
+                    'offset': 1,
+                    'total': 1,
+                    'hasMore': false,
+                    'nextOffset': null,
+                  },
+                };
+        }),
+        throwsFormatException,
+      );
+      expect(calls, hasLength(2));
+      expect(calls.first.queryParameters['theme'], 'student');
+      expect(calls.first.queryParameters['limit'], '100');
+      await expectLater(
+        fetchBoardData(
+          'hackathons',
+          (_) async => {
+            'data': [event],
+            'meta': {'offset': 0, 'total': 1, 'hasMore': true, 'nextOffset': 4},
+          },
+        ),
+        throwsFormatException,
+      );
+    },
+  );
 }

@@ -477,6 +477,44 @@ class _DeskState extends State<Desk> {
       ),
       button(t('Listing add karo', 'Add listing'), () => edit()),
     ], accent: true),
+    panel([
+      eyebrow(t('Manual source coverage', 'Manual source coverage')),
+      titleText(
+        t('Scholarships aur fellowships', 'Scholarships and fellowships'),
+      ),
+      Text(
+        t(
+          'In portals ko khol kar official listing khud verify karo. Ye sources automatically scan nahi hote aur eligibility/deadline infer nahi ki jati.',
+          'Open these portals and verify each official listing yourself. They are not scanned automatically; eligibility and deadlines are not inferred.',
+        ),
+      ),
+      link(
+        t('HEC Scholarships', 'HEC Scholarships'),
+        () => openSource(
+          'https://www.hec.gov.pk/english/scholarshipsgrants/Pages/default.aspx'
+              .toJS,
+          '_blank'.toJS,
+          'noopener,noreferrer'.toJS,
+        ),
+      ),
+      link(
+        t('USEFP Pakistan programmes', 'USEFP Pakistan programmes'),
+        () => openSource(
+          'https://www.usefp.org/scholarships/'.toJS,
+          '_blank'.toJS,
+          'noopener,noreferrer'.toJS,
+        ),
+      ),
+      link(
+        t('Erasmus Mundus programmes', 'Erasmus Mundus programmes'),
+        () => openSource(
+          'https://erasmus-plus.ec.europa.eu/opportunities/individuals/students/erasmus-mundus-joint-masters'
+              .toJS,
+          '_blank'.toJS,
+          'noopener,noreferrer'.toJS,
+        ),
+      ),
+    ]),
     for (final (i, o) in opportunities.indexed)
       panel([
         eyebrow('Demo'),
@@ -628,18 +666,18 @@ class _DeskState extends State<Desk> {
     });
     return [
       panel([
-        eyebrow(t('Official career boards', 'Official career boards')),
+        eyebrow(t('Public discovery sources', 'Public discovery sources')),
         titleText(
           t(
-            'Internships aur summer research',
-            'Internships and summer research',
+            'Internships, research aur hackathons',
+            'Internships, research and hackathons',
           ),
         ),
         Text(boards.values.join('  ·  ')),
         Text(
           t(
-            'Paanch employer boards ki technical internships/co-ops aur CERN ke Summer Student programmes check hote hain. Scholarships, doosri fellowships aur hackathons scan nahi hote. Abhi check karo se naya check kar sakte ho.',
-            'Coverage: technical internships/co-ops on five employer boards and CERN Summer Student programmes. Scholarships, other fellowships and hackathons are not scanned. Use Check now for a new check.',
+            'Paanch employer boards ki technical internships/co-ops, CERN Summer Student programmes, aur Hackalendar par student-tagged hackathons check hote hain. Scholarships aur doosri fellowships automatically scan nahi hotin; neeche official portals manually dekho.',
+            'Coverage: technical internships/co-ops on five employer boards, CERN Summer Student programmes, and student-tagged hackathons from Hackalendar. Scholarships and other fellowships are not scanned; browse official portals below.',
           ),
         ),
         if (hosted)
@@ -785,10 +823,7 @@ class _DeskState extends State<Desk> {
                     ' PKT',
               ),
               Text(
-                t(
-                      'Us check mein technical internships: ',
-                      'Technical internships found at that check: ',
-                    ) +
+                t('Us check mein mauqay: ', 'Listings found at that check: ') +
                     snapshot.listings.length.toString(),
               ),
               if (failed)
@@ -831,7 +866,22 @@ class _DeskState extends State<Desk> {
             'Summer research programme; eligibility unconfirmed. Check completed semesters, enrolment, prior CERN experience and travel/funding conditions in the original listing. Other CERN jobs are outside this feed.',
           ),
         )
-      else
+      else if (job.source == 'hackathons') ...[
+        Text(
+          t(
+            'Hackalendar ka student tag sirf discovery signal hai, eligibility ka saboot nahi. Organizer ke rules, Pakistan participation, team requirements, fee aur registration deadline khud confirm karo.',
+            'Hackalendar’s student tag is only a discovery signal, not proof of eligibility. Confirm organizer rules, participation from Pakistan, team requirements, fees and the registration deadline yourself.',
+          ),
+        ),
+        if (job.startsAt != null)
+          Text(
+            t(
+                  'Event shuru hone ki tareekh (source-reported): ',
+                  'Event start (source-reported): ',
+                ) +
+                job.startsAt!,
+          ),
+      ] else
         Text(
           job.pakistan
               ? t(
@@ -844,7 +894,13 @@ class _DeskState extends State<Desk> {
                 ),
         ),
       Text(
-        t('Deadline: maloom nahi', 'Deadline: unknown') +
+        (job.registrationDeadline == null
+                ? t('Deadline: maloom nahi', 'Deadline: unknown')
+                : t(
+                        'Organizer deadline (source-reported): ',
+                        'Organizer deadline (source-reported): ',
+                      ) +
+                      job.registrationDeadline!) +
             '   ·   ' +
             (old
                 ? t('Purana result', 'Cached result')
@@ -864,6 +920,18 @@ class _DeskState extends State<Desk> {
               'noopener,noreferrer'.toJS,
             ),
           ),
+          if (job.registrationUrl != null)
+            link(
+              t(
+                'Organizer ka registration page',
+                'Organizer registration page',
+              ),
+              () => openSource(
+                job.registrationUrl!.toJS,
+                '_blank'.toJS,
+                'noopener,noreferrer'.toJS,
+              ),
+            ),
           if (saved)
             link(t('Progress dekho', 'View progress'), () => go(3))
           else if (!old)

@@ -5,6 +5,7 @@ const boards = {
   'cloudflare': 'Cloudflare',
   'databricks': 'Databricks',
   'cern': 'CERN Summer Students',
+  'hackathons': 'Student-tagged hackathons (Hackalendar)',
 };
 
 final _internship = RegExp(
@@ -21,28 +22,54 @@ final _technical = RegExp(
 );
 
 class Listing {
-  const Listing(this.id, this.title, this.location, this.url, this.source);
+  const Listing(
+    this.id,
+    this.title,
+    this.location,
+    this.url,
+    this.source, {
+    this.registrationUrl,
+    this.registrationDeadline,
+    this.startsAt,
+    this.mode,
+  });
   final String id, title, location, url, source;
+  final String? registrationUrl, registrationDeadline, startsAt, mode;
   bool get pakistan => _pakistan.hasMatch(location);
   bool get broadLocation => RegExp(
-    r'\b(remote|worldwide|global)\b',
+    r'\b(remote|online|worldwide|global)\b',
     caseSensitive: false,
   ).hasMatch(location);
-  Map<String, String> toJson() => {
+  Map<String, dynamic> toJson() => {
     'id': id,
     'title': title,
     'location': location,
     'url': url,
     'source': source,
+    if (registrationUrl != null) 'registrationUrl': registrationUrl,
+    if (registrationDeadline != null)
+      'registrationDeadline': registrationDeadline,
+    if (startsAt != null) 'startsAt': startsAt,
+    if (mode != null) 'mode': mode,
   };
-  factory Listing.fromJson(Map j) =>
-      Listing(j['id'], j['title'], j['location'], j['url'], j['source']);
+  factory Listing.fromJson(Map j) => Listing(
+    j['id'],
+    j['title'],
+    j['location'],
+    j['url'],
+    j['source'],
+    registrationUrl: j['registrationUrl'],
+    registrationDeadline: j['registrationDeadline'],
+    startsAt: j['startsAt'],
+    mode: j['mode'],
+  );
 }
 
 /// Only structured posting fields are used. Employer boilerplate can mention
 /// countries unrelated to the role, so it is never used to confirm location.
 List<Listing> parseBoard(String source, Map response) {
   if (source == 'cern') return parseCern(response);
+  if (source == 'hackathons') return parseHackathons(response);
   final jobs = response['jobs'];
   if (jobs is! List) throw const FormatException('Invalid job board');
   final result = <String, Listing>{};
@@ -97,6 +124,39 @@ Future<Map> fetchBoardData(String source, Future<Map> Function(Uri) get) async {
   if (!boards.containsKey(source))
     throw const FormatException('Unknown source');
   if (source != 'cern') {
+    if (source == 'hackathons') {
+      final events = <Map>[];
+      final ids = <String>{};
+      var offset = 0;
+      for (var page = 0; page < 5; page++) {
+        final data = await get(
+          Uri.https('hackalendar.com', '/api/events', {
+            'theme': 'student',
+            'limit': '100',
+            'offset': offset.toString(),
+          }),
+        );
+        final content = data['data'], meta = data['meta'];
+        if (content is! List ||
+            content.length > 100 ||
+            meta is! Map ||
+            meta['offset'] != offset ||
+            meta['total'] != content.length ||
+            meta['hasMore'] is! bool)
+          throw const FormatException('Incomplete hackathon page');
+        for (final event in content) {
+          if (event is! Map || event['id'] is! String || !ids.add(event['id']))
+            throw const FormatException('Repeated hackathon page');
+          events.add(event);
+        }
+        if (meta['hasMore'] == false) return {'data': events};
+        final next = meta['nextOffset'];
+        if (next is! int || next != offset + content.length || content.isEmpty)
+          throw const FormatException('Invalid hackathon cursor');
+        offset = next;
+      }
+      throw const FormatException('Hackathon page limit');
+    }
     return get(
       Uri.parse('https://boards-api.greenhouse.io/v1/boards/$source/jobs'),
     );
@@ -133,6 +193,72 @@ Future<Map> fetchBoardData(String source, Future<Map> Function(Uri) get) async {
       throw const FormatException('Incomplete source');
   }
   throw const FormatException('Source page limit');
+}
+
+List<Listing> parseHackathons(Map response) {
+  final content = response['data'];
+  if (content is! List || content.length > 500)
+    throw const FormatException('Invalid hackathon source');
+  final events = <String, Listing>{};
+  final idPattern = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+    caseSensitive: false,
+  );
+  bool safeHttps(Object? value) {
+    if (value is! String || value.length > 2048) return false;
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.isNotEmpty &&
+        uri.userInfo.isEmpty;
+  }
+
+  bool dateBoundary(Object? value) =>
+      value == null ||
+      (value is String &&
+          value.length <= 40 &&
+          DateTime.tryParse(value) != null);
+
+  for (final event in content) {
+    if (event is! Map ||
+        event['id'] is! String ||
+        !idPattern.hasMatch(event['id']) ||
+        event['name'] is! String ||
+        (event['name'] as String).trim().isEmpty ||
+        (event['name'] as String).length > 500 ||
+        event['status'] != 'published' ||
+        event['cancelled'] == true ||
+        event['themes'] is! List ||
+        !(event['themes'] as List).contains('student') ||
+        !safeHttps(event['url']) ||
+        !dateBoundary(event['startAt']) ||
+        !dateBoundary(event['registrationDeadline']))
+      continue;
+    final registrationUrl = event['registrationUrl'];
+    final usableRegistrationUrl = safeHttps(registrationUrl)
+        ? registrationUrl as String
+        : null;
+    final rawCity = event['cityLabel'];
+    final city = rawCity is String && rawCity.length <= 120 ? rawCity : '';
+    final rawMode = event['mode'];
+    final mode = const {'in_person', 'online', 'hybrid'}.contains(rawMode)
+        ? rawMode as String
+        : '';
+    final location = [city, mode].where((v) => v.isNotEmpty).join(' · ');
+    final id = event['id'] as String;
+    events[id] = Listing(
+      'ha-$id',
+      event['name'] as String,
+      location,
+      event['url'] as String,
+      'hackathons',
+      registrationUrl: usableRegistrationUrl,
+      registrationDeadline: event['registrationDeadline'] as String?,
+      startsAt: event['startAt'] as String?,
+      mode: mode.isEmpty ? null : mode,
+    );
+  }
+  return events.values.toList();
 }
 
 List<Listing> parseCern(Map response) {

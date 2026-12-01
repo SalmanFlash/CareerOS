@@ -51,11 +51,40 @@ PublicFeed readPublicFeed(Map data, DateTime now) {
             'source',
           ].any((k) => job[k] is! String || (job[k] as String).length > 8192) ||
           job['source'] != key ||
-          !RegExp(
-            (key == 'cern' ? '^sr-' : '^gh-') + key + r'-\d+$',
-          ).hasMatch(job['id']) ||
+          !_validSourceId(key, job['id']) ||
           !ids.add(job['id']))
         throw const FormatException();
+      for (final field in [
+        'registrationUrl',
+        'registrationDeadline',
+        'startsAt',
+        'mode',
+      ]) {
+        final value = job[field];
+        if (value != null && (value is! String || value.length > 2048)) {
+          throw const FormatException();
+        }
+      }
+      final registrationUrl = job['registrationUrl'];
+      if (registrationUrl != null) {
+        final uri = Uri.tryParse(registrationUrl as String);
+        if (uri == null ||
+            uri.scheme != 'https' ||
+            uri.host.isEmpty ||
+            uri.userInfo.isNotEmpty)
+          throw const FormatException();
+      }
+      if (key == 'hackathons') {
+        final deadline = job['registrationDeadline'];
+        final startsAt = job['startsAt'];
+        if ((deadline != null &&
+                DateTime.tryParse(deadline as String) == null) ||
+            (startsAt != null &&
+                DateTime.tryParse(startsAt as String) == null) ||
+            (job['mode'] != null &&
+                !const {'in_person', 'online', 'hybrid'}.contains(job['mode'])))
+          throw const FormatException();
+      }
       final uri = Uri.tryParse(job['url']);
       if (uri == null ||
           uri.scheme != 'https' ||
@@ -67,6 +96,18 @@ PublicFeed readPublicFeed(Map data, DateTime now) {
     parsed[key] = BoardSnapshot(checked, jobs);
   }
   return PublicFeed(generated, parsed, failed.cast<String>().toSet());
+}
+
+bool _validSourceId(String source, String id) {
+  if (source == 'hackathons') {
+    return RegExp(
+      r'^ha-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+      caseSensitive: false,
+    ).hasMatch(id);
+  }
+  return RegExp(
+    (source == 'cern' ? '^sr-' : '^gh-') + source + r'-\d+$',
+  ).hasMatch(id);
 }
 
 /// A scheduled snapshot must not overwrite a newer direct check on this device.

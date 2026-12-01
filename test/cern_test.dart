@@ -122,6 +122,17 @@ void main() {
       }, {});
       final result = await collectPublicFeed(previous, (key) async {
         if (key == 'cern') throw const FormatException('Partial page');
+        if (key == 'hackathons') {
+          return {
+            'data': [],
+            'meta': {
+              'offset': 0,
+              'total': 0,
+              'hasMore': false,
+              'nextOffset': null,
+            },
+          };
+        }
         return {'jobs': []};
       }, now);
       expect(result.failed, {'cern'});

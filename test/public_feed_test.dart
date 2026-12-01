@@ -23,7 +23,19 @@ void main() {
       final result = await collectPublicFeed(previous, (key) async {
         calls.add(key);
         if (key == 'careem') throw const FormatException();
-        return key == 'cern' ? {'content': []} : {'jobs': []};
+        if (key == 'cern') return {'content': []};
+        if (key == 'hackathons') {
+          return {
+            'data': [],
+            'meta': {
+              'offset': 0,
+              'total': 0,
+              'hasMore': false,
+              'nextOffset': null,
+            },
+          };
+        }
+        return {'jobs': []};
       }, now);
       expect(calls, boards.keys.toList());
       expect(result.failed, {'careem'});
@@ -87,4 +99,44 @@ void main() {
       );
     },
   );
+
+  test('hackathon snapshots retain only bounded event fields', () {
+    final event = Listing(
+      'ha-10abf511-1fa0-4cbd-8ea4-613019c86617',
+      'Student hackathon',
+      'Online · online',
+      'https://hackalendar.com/e/student',
+      'hackathons',
+      registrationUrl: 'https://organizer.example/register',
+      startsAt: '2026-12-02',
+      registrationDeadline: '2026-12-01',
+      mode: 'online',
+    );
+    final encoded = PublicFeed(now, {
+      'hackathons': BoardSnapshot(now, [event]),
+    }, {}).toJson();
+    final restored = readPublicFeed(
+      encoded,
+      now,
+    ).boards['hackathons']!.listings.single;
+    expect(restored.registrationUrl, event.registrationUrl);
+    expect(restored.registrationDeadline, '2026-12-01');
+    encoded['boards']['hackathons']['jobs'][0]['description'] = 'private field';
+    final clean = readPublicFeed(encoded, now).toJson().toString();
+    expect(clean, isNot(contains('private field')));
+    for (final mutate in <void Function(Map)>[
+      (data) => data['boards']['hackathons']['jobs'][0]['registrationUrl'] =
+          'https://user@organizer.example/apply',
+      (data) =>
+          data['boards']['hackathons']['jobs'][0]['registrationDeadline'] =
+              'not-a-date',
+      (data) => data['boards']['hackathons']['jobs'][0]['mode'] = 'teleport',
+    ]) {
+      final bad = PublicFeed(now, {
+        'hackathons': BoardSnapshot(now, [event]),
+      }, {}).toJson();
+      mutate(bad);
+      expect(() => readPublicFeed(bad, now), throwsFormatException);
+    }
+  });
 }
