@@ -5,6 +5,7 @@
 | Flutter SDK and Dart | Local compilation and UI | No | Uses installed tools and free packages. |
 | Node.js | Local preview and offline packaging | No | Preview server binds to 127.0.0.1. |
 | Browser storage and service worker | Missions, preferences and offline shell | No | Saved in the current profile. Storage availability and retention depend on browser settings. |
+| Calendar file | Create a local all-day `.ics` file on demand | No | Generic event title and the selected date. Imports and alerts are handled by the calendar the user chooses. |
 | GitHub / LinkedIn guidance | Local outlines, draft editing and manual clipboard copy | No | No API, sign-in, model, posting service or credentials. Drafts remain in browser storage and encrypted backups; copying is user-triggered. Offline guides remain available. |
 | Greenhouse Job Board API | User-triggered and twice-daily scheduled public GET requests for five employer boards | No | No API key, account, application submission or private mission data. Browser requests time out after 12 seconds (scheduled collector: 20 seconds) and failed boards retain their last successful timestamp. |
 | Hackalendar public API | User-triggered and twice-daily scheduled public GET requests, student-tag filtered | No | No key/account. At most five pages/500 published events, linked back to the curated event and organizer registration pages. Student tagging is not eligibility confirmation. |

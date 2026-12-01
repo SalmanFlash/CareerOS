@@ -8,6 +8,7 @@ import 'discovery.dart';
 import 'public_feed.dart';
 import 'backup.dart';
 import 'coaching.dart';
+import 'calendar.dart';
 
 @JS('fetch')
 external JSPromise<_Response> fetchBoard(JSString url, JSObject options);
@@ -34,6 +35,8 @@ external JSPromise<JSString> decryptBackup(JSString text, JSString password);
 external JSPromise<JSString> pickBackup();
 @JS('careerosBackup.download')
 external void downloadBackup(JSString text);
+@JS('careerosDownloadCalendar')
+external void downloadCalendar(JSString text);
 
 const hosted = bool.fromEnvironment('CAREEROS_HOSTED');
 
@@ -358,6 +361,8 @@ class _DeskState extends State<Desk> {
                   t('Application badlo', 'Update application'),
                   () => applicationEditor(m),
                 ),
+                if (CalendarKind.followUp.dateFor(m) != null)
+                  calendarLink(m, CalendarKind.followUp),
                 link(
                   t('Follow-up kal', 'Follow up tomorrow'),
                   () => change(
@@ -1288,6 +1293,8 @@ class _DeskState extends State<Desk> {
               link(t('Notice badlo', 'Edit notice'), () => universityNotice(m))
             else
               link(t('Naam badlo', 'Rename'), () => edit(m)),
+            for (final kind in CalendarKind.values)
+              if (kind.dateFor(m) != null) calendarLink(m, kind),
             if (m.state != 'done' &&
                 (m.state == 'skipped' || m.day.compareTo(today) > 0))
               link(
@@ -1302,6 +1309,53 @@ class _DeskState extends State<Desk> {
         ),
       ]),
   ];
+
+  Widget calendarLink(Mission mission, CalendarKind kind) => link(
+    t('Calendar file', 'Calendar file'),
+    () => calendarDialog(mission, kind),
+  );
+
+  Future<void> calendarDialog(Mission mission, CalendarKind kind) async {
+    final date = kind.dateFor(mission);
+    if (date == null) return;
+    final english = plan.english;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text(word(kind.summary)),
+        content: Text(
+          t(
+            '$date · Poore din ka event\n\nFile download karke calendar mein import karo. Alert apne calendar mein lagao. CareerOS mein date badle to calendar ka event bhi khud badlo.',
+            '$date · All-day event\n\nDownload the file and import it into your calendar. Set any alert there. If the date changes in CareerOS, update the calendar event yourself.',
+          ),
+        ),
+        actions: [
+          link(t('Wapas', 'Cancel'), () => Navigator.pop(ctx)),
+          button(t('.ics download karo', 'Download .ics'), () {
+            try {
+              downloadCalendar(
+                kind.eventFile(date, DateTime.now(), english: english).toJS,
+              );
+              Navigator.pop(ctx);
+            } catch (_) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    t(
+                      'Calendar file nahi bani.',
+                      'Could not create the calendar file.',
+                    ),
+                  ),
+                ),
+              );
+            }
+          }),
+        ],
+      ),
+    );
+  }
+
   Widget weeklyReview() {
     final recent = plan.recentCompletions(today);
     final unknown = plan.missions
