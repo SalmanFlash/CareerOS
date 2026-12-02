@@ -27,6 +27,14 @@ external void writeStore(JSString key, JSString value);
 external void openSource(JSString url, JSString target, JSString features);
 @JS('careerosOfflineStatus')
 external JSString get shellStatus;
+@JS('careerosInstallState')
+external JSString installState();
+@JS('careerosInstall')
+external JSPromise<JSAny?> installApp();
+@JS('addEventListener')
+external void addBrowserEvent(JSString type, JSFunction callback);
+@JS('removeEventListener')
+external void removeBrowserEvent(JSString type, JSFunction callback);
 @JS('careerosBackup.encrypt')
 external JSPromise<JSString> encryptBackup(JSString text, JSString password);
 @JS('careerosBackup.decrypt')
@@ -84,7 +92,7 @@ class _DeskState extends State<Desk> {
   int draftRevision = 0;
   Map<String, dynamic>? gmail;
   bool gmailLoading = false, gmailOffline = false;
-  String offlineStatus = 'loading';
+  late final JSFunction appStatusListener;
   bool backupBusy = false;
   String backupMessage = '', preparedBackup = '';
   String t(String ur, String en) => plan.english ? en : ur;
@@ -112,15 +120,13 @@ class _DeskState extends State<Desk> {
       saved = false;
       unreadable = true;
     }
+    appStatusListener = ((JSAny? _) {
+      if (mounted && tab == 4) setState(() {});
+    }).toJS;
+    addBrowserEvent('careeros-app-status'.toJS, appStatusListener);
     clock = Timer.periodic(const Duration(seconds: 30), (_) {
       final date = dayAt(DateTime.now());
-      final shell = shellStatus.toDart;
-      if (date != today || shell != offlineStatus) {
-        setState(() {
-          today = date;
-          offlineStatus = shell;
-        });
-      }
+      if (date != today) setState(() => today = date);
       refreshGmail();
     });
     refreshGmail();
@@ -130,6 +136,7 @@ class _DeskState extends State<Desk> {
   @override
   void dispose() {
     clock?.cancel();
+    removeBrowserEvent('careeros-app-status'.toJS, appStatusListener);
     searchInput.dispose();
     super.dispose();
   }
@@ -2059,37 +2066,73 @@ class _DeskState extends State<Desk> {
     }
   }
 
+  Widget appAccess() {
+    final mode = installState().toDart;
+    final offlineLabel = switch (shellStatus.toDart) {
+      'ready' => t(
+        'Offline app tayyar hai. Missions aur notes yahan offline bhi khul sakte hain.',
+        'The offline app is ready. Missions and notes can open offline here.',
+      ),
+      'unavailable' => t(
+        'Offline app save nahi ho saki. Online dobara kholo aur status check karo.',
+        'The offline app could not be saved. Reopen it online and check the status.',
+      ),
+      _ => t(
+        'Offline app save ho rahi hai. Internet on rakho.',
+        'Saving the offline app. Stay online.',
+      ),
+    };
+    return panel([
+      titleText(t('App aur offline access', 'App and offline access')),
+      Semantics(liveRegion: true, child: Text(offlineLabel)),
+      if (mode == 'standalone')
+        Text(
+          t(
+            'CareerOS apni app window mein khuli hai.',
+            'CareerOS is open in its own app window.',
+          ),
+        )
+      else ...[
+        if (mode == 'available')
+          button(
+            t('CareerOS install karo', 'Install CareerOS'),
+            () => installApp(),
+          ),
+        if (hosted) ...[
+          Text(
+            t(
+              'iPhone Safari: Share → Add to Home Screen. Open as Web App aaye to on karo.',
+              'iPhone Safari: Share → Add to Home Screen. Turn on Open as Web App if offered.',
+            ),
+          ),
+          Text(
+            t(
+              'Android Chrome: menu mein Install app ya Add to Home screen kholo.',
+              'Android Chrome: open Install app or Add to Home screen in the menu.',
+            ),
+          ),
+        ],
+        Text(
+          t(
+            'Laptop par browser ki install option use karo. Install ke baad app online khol kar yahan offline status check karo.',
+            'On a laptop, use the browser’s install option if offered. Open the installed app online and check its offline status here.',
+          ),
+        ),
+      ],
+      Text(
+        t(
+          'Email aur naye mauqay check karne ke liye internet chahiye.',
+          'Checking email and new opportunities needs internet.',
+        ),
+      ),
+    ]);
+  }
+
   List<Widget> settings() => [
     eyebrow('CareerOS'),
     heading('Settings'),
     const SizedBox(height: 18),
-    panel([
-      titleText(t('App aur offline access', 'App and offline access')),
-      Text(
-        shellStatus.toDart == 'ready'
-            ? t(
-                'Offline app save ho gayi hai. Isi browser ya installed app mein dobara khol sakte ho.',
-                'The offline app is saved. Reopen it in this browser or the installed app.',
-              )
-            : t(
-                'Offline app abhi tayyar nahi. Internet on rakh kar thori dair baad yahan check karo.',
-                'The offline app is not ready yet. Stay online and check here again shortly.',
-              ),
-      ),
-      if (hosted)
-        Text(
-          t(
-            'Android: Chrome menu se Install app ya Add to Home screen. iPhone: Safari mein Share → Add to Home Screen. Pehli baar khol kar offline status tayyar hone do.',
-            'Android: use Chrome’s Install app or Add to Home screen menu. iPhone: in Safari, use Share → Add to Home Screen. Open it once and wait for offline readiness.',
-          ),
-        ),
-      Text(
-        t(
-          'Email aur naye mauqay check karne ke liye internet chahiye. Missions aur notes offline chal sakte hain.',
-          'Checking email and new opportunities needs internet. Missions and notes can work offline.',
-        ),
-      ),
-    ]),
+    appAccess(),
     ...gmailSettings(),
     panel([
       titleText(t('Zabaan', 'Language')),

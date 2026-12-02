@@ -28,19 +28,48 @@ window.careerosDownloadCalendar = text => {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 };
-window.careerosOfflineStatus = 'loading';
+const appStatusChanged = () => window.dispatchEvent(new Event('careeros-app-status'));
+const standalone = window.matchMedia('(display-mode: standalone)');
+const inAppWindow = () => standalone.matches || navigator.standalone === true;
+let installPrompt;
+window.careerosInstallState = () => inAppWindow() ? 'standalone'
+  : installPrompt ? 'available' : 'manual';
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault();
+  installPrompt = event;
+  appStatusChanged();
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = undefined;
+  appStatusChanged();
+});
+standalone.addEventListener?.('change', appStatusChanged);
+window.careerosInstall = async () => {
+  if (inAppWindow() || !installPrompt) return;
+  const prompt = installPrompt;
+  installPrompt = undefined;
+  try { await prompt.prompt(); }
+  catch { /* The browser's menu can still offer installation. */ }
+  finally { appStatusChanged(); }
+};
+
+const setOfflineStatus = status => {
+  window.careerosOfflineStatus = status;
+  appStatusChanged();
+};
+setOfflineStatus('loading');
 if ('serviceWorker' in navigator) window.addEventListener('load',async()=>{
   try {
     const registration = await navigator.serviceWorker.register('offline.js');
     const installing = registration.installing;
     installing?.addEventListener('statechange',()=>{
-      if (installing.state === 'redundant' && !registration.active) window.careerosOfflineStatus = 'unavailable';
+      if (installing.state === 'redundant' && !registration.active) setOfflineStatus('unavailable');
     });
     await navigator.serviceWorker.ready;
-    window.careerosOfflineStatus = 'ready';
-  } catch { window.careerosOfflineStatus = 'unavailable'; }
+    setOfflineStatus('ready');
+  } catch { setOfflineStatus('unavailable'); }
 });
-else window.careerosOfflineStatus = 'unavailable';
+else setOfflineStatus('unavailable');
 for (const src of ['backup.js', 'flutter_bootstrap.js']) {
   const script = document.createElement('script');
   script.src = src;
