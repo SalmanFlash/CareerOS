@@ -31,6 +31,10 @@ external JSString get shellStatus;
 external JSString installState();
 @JS('careerosInstall')
 external JSPromise<JSAny?> installApp();
+@JS('careerosUpdateState')
+external JSString updateState();
+@JS('careerosCheckUpdate')
+external JSPromise<JSAny?> checkUpdate();
 @JS('addEventListener')
 external void addBrowserEvent(JSString type, JSFunction callback);
 @JS('removeEventListener')
@@ -2119,6 +2123,7 @@ class _DeskState extends State<Desk> {
           ),
         ),
       ],
+      ...appUpdateControls(),
       Text(
         t(
           'Email aur naye mauqay check karne ke liye internet chahiye.',
@@ -2126,6 +2131,41 @@ class _DeskState extends State<Desk> {
         ),
       ),
     ]);
+  }
+
+  List<Widget> appUpdateControls() {
+    final state = updateState().toDart;
+    final label = switch (state) {
+      'checking' => t(
+        'App update check ho rahi hai…',
+        'Checking for app update…',
+      ),
+      'downloading' => t(
+        'App update download ho rahi hai…',
+        'Downloading app update…',
+      ),
+      'waiting' => t(
+        'Update tayyar hai. Apni edits save karo, phir CareerOS ke saare tabs aur app windows band karo. Update use karne ke liye CareerOS dobara kholo.',
+        'Update ready. Save any open edits, then close every CareerOS tab and app window. Reopen CareerOS to use the update.',
+      ),
+      'current' => t(
+        'App ka naya version nahi mila.',
+        'No newer app version found.',
+      ),
+      'failed' => t(
+        'App update check nahi ho saki. Online ho kar dobara koshish karo.',
+        'App update check failed. Try again when online.',
+      ),
+      _ => '',
+    };
+    return [
+      if (label.isNotEmpty) Semantics(liveRegion: true, child: Text(label)),
+      if (state == 'idle' || state == 'current' || state == 'failed')
+        link(
+          t('App update check karo', 'Check for app update'),
+          () => checkUpdate(),
+        ),
+    ];
   }
 
   List<Widget> settings() => [
