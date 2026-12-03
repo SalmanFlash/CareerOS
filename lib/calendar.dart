@@ -4,6 +4,10 @@ import 'plan.dart';
 
 enum CalendarKind {
   deadline(('CareerOS - FAST ki deadline', 'CareerOS - FAST deadline')),
+  applicationDeadline((
+    'CareerOS - Apply karne ki aakhri tareekh',
+    'CareerOS - Application deadline',
+  )),
   followUp((
     'CareerOS - Application ka follow-up',
     'CareerOS - Application follow-up',
@@ -16,6 +20,10 @@ enum CalendarKind {
     final date = switch (this) {
       deadline =>
         mission.active && mission.campus.isNotEmpty ? mission.deadline : '',
+      applicationDeadline =>
+        mission.applicationPending && mission.state != 'skipped'
+            ? mission.deadline
+            : '',
       followUp =>
         mission.canTrackApplication &&
                 mission.tracked &&

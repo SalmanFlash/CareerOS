@@ -68,7 +68,12 @@ void main() {
     () {
       final p = Plan()
         ..missions.add(
-          Mission('app', '2026-11-11', url: 'https://example.com/job'),
+          Mission(
+            'app',
+            '2026-11-11',
+            url: 'https://example.com/job',
+            deadline: '2026-11-12',
+          ),
         );
       p.missions.single.recordApplication(
         'applied',

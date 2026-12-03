@@ -255,6 +255,39 @@ void main() {
     }
   });
   test(
+    'pending deadlines due today or tomorrow follow urgent FAST notices',
+    () {
+      Mission listing(String id, String deadline) =>
+          Mission(id, day, url: 'https://example.org/$id', deadline: deadline);
+      final dueToday = listing('due-today', day);
+      final plan = Plan()
+        ..dailyMissionLimit = 3
+        ..missions.addAll([
+          listing('routine', ''),
+          listing('past', '2026-11-03'),
+          listing('already-applied', day)
+            ..recordApplication('applied', day, '', ''),
+          listing('due-tomorrow', '2026-11-05'),
+          dueToday,
+          Mission('fast', day, campus: 'Karachi', deadline: day),
+        ]);
+      expect(plan.today(day).map((m) => m.id), [
+        'fast',
+        'due-today',
+        'due-tomorrow',
+      ]);
+      dueToday.recordApplication('closed', day, '', '');
+      expect(dueToday.deadline, day);
+      expect(plan.today(day).map((m) => m.id), [
+        'fast',
+        'due-tomorrow',
+        'routine',
+      ]);
+      plan.examUntil = day;
+      expect(plan.today(day).map((m) => m.id), ['fast']);
+    },
+  );
+  test(
     'language, exam mode, mission notes and checkpoint survive a reload',
     () {
       final p = Plan()

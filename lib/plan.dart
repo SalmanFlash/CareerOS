@@ -216,6 +216,9 @@ class Mission {
       appliedOn;
   bool get canTrackApplication =>
       !demo && campus.isEmpty && url.isNotEmpty && !isGrowth;
+  bool get applicationPending =>
+      canTrackApplication &&
+      const {'', 'saved', 'preparing'}.contains(applicationStage);
   bool get tracked => applicationStage.isNotEmpty;
   void recordApplication(
     String stage,
@@ -356,7 +359,8 @@ class Plan {
     final tomorrow = DateTime.parse(
       '${day}T00:00:00Z',
     ).add(const Duration(days: 1)).toIso8601String().substring(0, 10);
-    final urgent =
+    int byDeadline(Mission a, Mission b) => a.deadline.compareTo(b.deadline);
+    final urgentNotices =
         available
             .where(
               (m) =>
@@ -365,10 +369,22 @@ class Plan {
                   m.deadline.compareTo(tomorrow) <= 0,
             )
             .toList()
-          ..sort((a, b) => a.deadline.compareTo(b.deadline));
+          ..sort(byDeadline);
+    final upcomingApplications =
+        available
+            .where(
+              (m) =>
+                  m.applicationPending &&
+                  validDay(m.deadline) &&
+                  m.deadline.compareTo(day) >= 0 &&
+                  m.deadline.compareTo(tomorrow) <= 0,
+            )
+            .toList()
+          ..sort(byDeadline);
+    final priority = [...urgentNotices, ...upcomingApplications];
     return [
-      ...urgent,
-      ...available.where((m) => !urgent.contains(m)),
+      ...priority,
+      ...available.where((m) => !priority.contains(m)),
     ].take(examMode ? 1 : dailyMissionLimit).toList();
   }
 

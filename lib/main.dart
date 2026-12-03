@@ -409,6 +409,8 @@ class _DeskState extends State<Desk> {
           ),
           titleText(word(m.label)),
           if (m.campus.isNotEmpty) universitySource(m),
+          if (m.canTrackApplication && validDay(m.deadline))
+            applicationDeadlineText(m),
           if (m.canTrackApplication)
             link(
               m.tracked
@@ -1248,6 +1250,8 @@ class _DeskState extends State<Desk> {
         eyebrow((m.demo ? 'DEMO   /   ' : '') + stateName(m)),
         titleText(word(m.label)),
         if (m.campus.isNotEmpty) universitySource(m),
+        if (m.canTrackApplication && validDay(m.deadline))
+          applicationDeadlineText(m),
         Text(t('Plan ki tareekh: ', 'Planned for: ') + m.day + ' PKT'),
         if (m.state == 'done')
           Text(
@@ -1293,13 +1297,18 @@ class _DeskState extends State<Desk> {
               ),
             if (m.isGrowth)
               link(t('Draft kholo', 'Open draft'), () => openGrowth(m)),
-            if (m.canTrackApplication)
+            if (m.canTrackApplication) ...[
               link(
                 m.tracked
                     ? t('Application badlo', 'Update application')
                     : t('Application track karo', 'Track application'),
                 () => applicationEditor(m),
               ),
+              link(
+                t('Apply ki tareekh badlo', 'Edit application deadline'),
+                () => listingDeadlineEditor(m),
+              ),
+            ],
             if (m.campus.isNotEmpty)
               link(t('Notice badlo', 'Edit notice'), () => universityNotice(m))
             else
@@ -1321,8 +1330,109 @@ class _DeskState extends State<Desk> {
       ]),
   ];
 
+  Widget applicationDeadlineText(Mission mission) => Text(
+    t('Apply karne ki aakhri tareekh: ', 'Application deadline: ') +
+        mission.deadline +
+        ' PKT',
+  );
+
+  Future<void> listingDeadlineEditor(Mission mission) async {
+    final form = GlobalKey<FormState>();
+    final original = mission.deadline;
+    final originalUrl = mission.url;
+    final source = Uri.tryParse(originalUrl);
+    var value = original;
+    final date = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text(t('Apply karne ki aakhri tareekh', 'Application deadline')),
+        content: Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              Text(
+                t(
+                  'Asli listing se deadline check karo. Pakistan ki tareekh likho. Deadline hatane ke liye field khaali rakho.',
+                  'Check the deadline in the original listing. Enter the Pakistan calendar date. Leave the field blank to clear it.',
+                ),
+              ),
+              if (source != null &&
+                  source.scheme == 'https' &&
+                  source.host.isNotEmpty &&
+                  source.userInfo.isEmpty)
+                link(
+                  t('Asli listing kholo', 'Open original listing'),
+                  () => openSource(
+                    originalUrl.toJS,
+                    '_blank'.toJS,
+                    'noopener,noreferrer'.toJS,
+                  ),
+                ),
+              TextFormField(
+                initialValue: value,
+                decoration: InputDecoration(
+                  labelText: t(
+                    'Deadline ki tareekh (optional)',
+                    'Deadline date (optional)',
+                  ),
+                  helperText: 'YYYY-MM-DD · PKT',
+                ),
+                onChanged: (text) => value = text.trim(),
+                validator: (text) =>
+                    validDay((text ?? '').trim(), optional: true)
+                    ? null
+                    : t(
+                        'Sahi tareekh YYYY-MM-DD mein likho.',
+                        'Enter a valid date as YYYY-MM-DD.',
+                      ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          link(t('Wapas', 'Cancel'), () => Navigator.pop(ctx)),
+          button(t('Deadline save karo', 'Save deadline'), () {
+            if (form.currentState!.validate()) Navigator.pop(ctx, value);
+          }),
+        ],
+      ),
+    );
+    if (date == null || !mounted || date == original) return;
+    try {
+      final raw = readStore('careeros.v1'.toJS)?.toDart;
+      if (!identical(plan.find(mission.id), mission) ||
+          !mission.canTrackApplication ||
+          mission.deadline != original ||
+          mission.url != originalUrl ||
+          raw == null ||
+          jsonEncode(Plan.read(jsonDecode(raw)).toJson()) !=
+              jsonEncode(plan.toJson())) {
+        throw const FormatException();
+      }
+    } catch (_) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t(
+              'Deadline save nahi hui. App dobara kholo aur phir try karo.',
+              'Could not save the deadline. Reopen the app and try again.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    change(() => mission.deadline = date);
+  }
+
   Widget calendarLink(Mission mission, CalendarKind kind) => link(
-    t('Calendar file', 'Calendar file'),
+    kind == CalendarKind.applicationDeadline
+        ? t('Deadline calendar file', 'Deadline calendar file')
+        : t('Calendar file', 'Calendar file'),
     () => calendarDialog(mission, kind),
   );
 

@@ -36,6 +36,28 @@ void main() {
     expect(CalendarKind.followUp.dateFor(application), isNull);
   });
 
+  test('application deadline export is separate from a follow-up', () {
+    final mission = Mission(
+      'listing',
+      '2026-12-02',
+      url: 'https://example.org/',
+      deadline: '2026-12-05',
+      state: 'done',
+    )..recordApplication('preparing', '2026-12-02', '2026-12-04', '');
+    expect(CalendarKind.deadline.dateFor(mission), isNull);
+    expect(CalendarKind.applicationDeadline.dateFor(mission), '2026-12-05');
+    expect(CalendarKind.followUp.dateFor(mission), '2026-12-04');
+    mission.state = 'skipped';
+    expect(CalendarKind.applicationDeadline.dateFor(mission), isNull);
+    mission.state = 'done';
+    mission.recordApplication('applied', '2026-12-02', '2026-12-07', '');
+    expect(CalendarKind.applicationDeadline.dateFor(mission), isNull);
+    expect(CalendarKind.followUp.dateFor(mission), '2026-12-07');
+    mission.recordApplication('closed', '2026-12-02', '', '');
+    expect(CalendarKind.applicationDeadline.dateFor(mission), isNull);
+    expect(mission.deadline, '2026-12-05');
+  });
+
   test('ICS preserves the selected PKT day and uses generic labels', () {
     final now = DateTime.parse('2026-12-02T00:01:02+05:00');
     final file = CalendarKind.deadline.eventFile(
