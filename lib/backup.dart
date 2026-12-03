@@ -41,8 +41,16 @@ Plan readBackup(String text) {
       plan['english'] is! bool ||
       plan['examUntil'] is! String ||
       !_date(plan['examUntil'], optional: true) ||
+      (plan.containsKey('dailyMissionLimit') &&
+          readDailyMissionLimit(plan['dailyMissionLimit']) == null) ||
       plan.keys.any(
-        (k) => !{'version', 'english', 'examUntil', 'missions'}.contains(k),
+        (k) => !{
+          'version',
+          'english',
+          'examUntil',
+          'dailyMissionLimit',
+          'missions',
+        }.contains(k),
       ))
     throw const FormatException();
   final missions = plan['missions'];
@@ -148,7 +156,7 @@ BackupMerge mergeBackup(Plan current, Plan incoming) {
     result.missions.add(Mission.read(mission.toJson()));
     added++;
   }
-  // Existing missions, notes, language and Exam Mode always win.
+  // The receiving plan supplies the preferences and existing mission records.
   if (result.missions.length > 2000) throw const FormatException();
   writeBackup(result);
   return BackupMerge(result, added, kept);

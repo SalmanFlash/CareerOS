@@ -313,9 +313,15 @@ class Mission {
   );
 }
 
+const dailyMissionLimits = [2, 3];
+
+int? readDailyMissionLimit(Object? value) =>
+    value is int && dailyMissionLimits.contains(value) ? value : null;
+
 class Plan {
   bool english = false;
   String examUntil = '';
+  int dailyMissionLimit = dailyMissionLimits.first;
   final missions = <Mission>[];
   List<Mission> followUps(String day) =>
       missions
@@ -338,12 +344,13 @@ class Plan {
       .firstOrNull;
   bool exam(String today) => examUntil.compareTo(today) >= 0;
   List<Mission> today(String day) {
+    final examMode = exam(day);
     final available = missions
         .where(
           (m) =>
               m.active &&
               m.day.compareTo(day) <= 0 &&
-              (!exam(day) || !m.isGrowth),
+              (!examMode || !m.isGrowth),
         )
         .toList();
     final tomorrow = DateTime.parse(
@@ -362,7 +369,7 @@ class Plan {
     return [
       ...urgent,
       ...available.where((m) => !urgent.contains(m)),
-    ].take(exam(day) ? 1 : 3).toList();
+    ].take(examMode ? 1 : dailyMissionLimit).toList();
   }
 
   List<Mission> recentCompletions(String day) {
@@ -388,6 +395,8 @@ class Plan {
     'version': 1,
     'english': english,
     'examUntil': examUntil,
+    if (dailyMissionLimit != dailyMissionLimits.first)
+      'dailyMissionLimit': dailyMissionLimit,
     'missions': missions.map((m) => m.toJson()).toList(),
   };
   factory Plan.read(Map map) {
@@ -395,6 +404,9 @@ class Plan {
     return Plan()
       ..english = map['english']
       ..examUntil = map['examUntil']
+      ..dailyMissionLimit =
+          readDailyMissionLimit(map['dailyMissionLimit']) ??
+          dailyMissionLimits.first
       ..missions.addAll((map['missions'] as List).map((m) => Mission.read(m)));
   }
   Plan();

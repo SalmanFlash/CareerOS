@@ -143,6 +143,25 @@ void main() {
     expect(mergeBackup(result.plan, incoming).added, 0);
   });
   test(
+    'backup accepts legacy daily limit and keeps the receiving preference',
+    () {
+      final receiving = fixture()..dailyMissionLimit = 3;
+      final previousBackup = writeBackup(fixture());
+      final oldPlan = readBackup(previousBackup);
+      expect(oldPlan.dailyMissionLimit, 2);
+      expect(mergeBackup(receiving, oldPlan).plan.dailyMissionLimit, 3);
+
+      final newerPlan = readBackup(writeBackup(receiving));
+      expect(newerPlan.dailyMissionLimit, 3);
+      expect(mergeBackup(Plan(), newerPlan).plan.dailyMissionLimit, 2);
+      for (final invalid in [0, 4, null, '3', 3.0]) {
+        final data = jsonDecode(previousBackup);
+        data['plan']['dailyMissionLimit'] = invalid;
+        expect(() => readBackup(jsonEncode(data)), throwsFormatException);
+      }
+    },
+  );
+  test(
     'unsafe URLs, bad dates, invalid steps and unknown future fields are rejected',
     () {
       for (final edit in <void Function(Map)>[

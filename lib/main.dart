@@ -2031,8 +2031,8 @@ class _DeskState extends State<Desk> {
           title: Text(t('Import ka jaiza', 'Review import')),
           content: Text(
             t(
-              '${merge.added} naye missions add honge. ${merge.kept} duplicates skip honge. Is device ke existing missions, notes, zabaan aur Exam Mode nahi badlenge.',
-              '${merge.added} new missions will be added. ${merge.kept} duplicates will be skipped. This device’s existing missions, notes, language and Exam Mode will stay unchanged.',
+              '${merge.added} naye missions add honge. ${merge.kept} duplicates skip honge. Existing missions aur is device ki settings ko tarjeeh milegi.',
+              '${merge.added} new missions will be added. ${merge.kept} duplicates will be skipped. This device’s preferences and existing missions take priority.',
             ),
           ),
           actions: [
@@ -2186,6 +2186,22 @@ class _DeskState extends State<Desk> {
       ),
     ]),
     panel([
+      titleText(t('Roz ke missions ki had', 'Daily mission limit')),
+      SegmentedButton<int>(
+        segments: [
+          for (final limit in dailyMissionLimits)
+            ButtonSegment(value: limit, label: Text('$limit missions')),
+        ],
+        selected: {plan.dailyMissionLimit},
+        onSelectionChanged: (v) =>
+            change(() => plan.dailyMissionLimit = v.first),
+      ),
+      Text(
+        t(
+          'Aaj mein itne missions tak dikhenge. Baqi missions Progress mein milenge. Exam Mode mein ek mission dikhega.',
+          'Today shows up to this many missions. Extra missions stay in Progress. Exam Mode shows one mission.',
+        ),
+      ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: const Text('Exam Mode'),

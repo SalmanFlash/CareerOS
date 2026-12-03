@@ -57,7 +57,7 @@ void main() {
       final restored = Plan.read(jsonDecode(jsonEncode(p.toJson())));
       expect(restored.toJson(), p.toJson());
       expect(restored.today(day), isEmpty);
-      expect(restored.today('2026-11-05').length, 3);
+      expect(restored.today('2026-11-05').length, 2);
       for (final m in restored.missions) {
         expect(m.canTrackApplication, false);
         expect(m.steps, growthWorkflows[m.workflowKey]!.steps);
@@ -217,12 +217,42 @@ void main() {
     expect(p.today('2026-11-05').map((m) => m.id), ['old', 'later']);
   });
   test('Exam Mode pauses growth, shrinks daily workload and expires', () {
-    final p = Plan()..examUntil = day;
+    final p = Plan()
+      ..examUntil = day
+      ..dailyMissionLimit = 3;
     for (final id in ['growth', 'a', 'b', 'c']) {
       p.missions.add(Mission(id, day));
     }
     expect(p.today(day).map((m) => m.id), ['a']);
     expect(p.today('2026-11-05').length, 3);
+  });
+  test('daily limit changes only the prioritized Today list', () {
+    final plan = Plan()
+      ..missions.addAll([
+        Mission('first', day),
+        Mission('second', day, step: 1, note: 'Keep this checkpoint'),
+        Mission('third', day),
+        Mission('urgent', day, campus: 'Karachi', deadline: day),
+      ]);
+    final legacy = plan.toJson();
+    expect(legacy.containsKey('dailyMissionLimit'), isFalse);
+    expect(Plan.read(legacy).today(day).map((m) => m.id), ['urgent', 'first']);
+
+    plan.dailyMissionLimit = 3;
+    final reopened = Plan.read(plan.toJson());
+    expect(reopened.today(day).map((m) => m.id), ['urgent', 'first', 'second']);
+    reopened.dailyMissionLimit = 2;
+    expect(reopened.today(day).length, 2);
+    expect(reopened.missions.length, 4);
+    expect(reopened.find('second')!.step, 1);
+    expect(reopened.find('second')!.note, 'Keep this checkpoint');
+
+    for (final invalid in [0, 4, null, '3', 3.0]) {
+      legacy['dailyMissionLimit'] = invalid;
+      final recovered = Plan.read(legacy);
+      expect(recovered.dailyMissionLimit, 2);
+      expect(recovered.missions.length, 4);
+    }
   });
   test(
     'language, exam mode, mission notes and checkpoint survive a reload',
