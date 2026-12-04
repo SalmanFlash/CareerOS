@@ -5,17 +5,48 @@
 <meta name="theme-color" content="#080611"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="description" content="CareerOS personal career planner">
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
-<title>CareerOS</title><style>html,body{background:#080611;color:#f7f2ff;font:18px system-ui}#boot{position:absolute;inset:44% 16px auto;text-align:center}#file-help a{color:#b996ff}</style></head>
-<body><div id="boot">CareerOS
+<title>CareerOS</title>
+<style>
+html,body{background:#080611;color:#f7f2ff;font:18px system-ui}
+#boot{position:fixed;inset:0;display:flex;overflow:auto;padding:16px;text-align:center}
+.boot-content{max-width:32rem;margin:auto}
+#boot h1{font-size:1.5em}
+#boot a{color:#b996ff}
+#startup-retry{min-height:44px;padding:0 16px;border:1px solid #b996ff;border-radius:8px;background:#251638;color:inherit;font:inherit;cursor:pointer}
+</style></head>
+<body><div id="boot"><div class="boot-content">
+<h1>CareerOS</h1>
+<div id="startup" hidden>
+  <p role="status">
+    <span id="startup-ur">App khul rahi hai.</span><br>
+    <span id="startup-en" lang="en">Opening the app.</span>
+  </p>
+  <button id="startup-retry" type="button" hidden>Dobara try karo / <span lang="en">Try again</span></button>
+</div>
 <div id="file-help" hidden>
   <p>Laptop par CareerOS kholne ke liye project folder mein <strong>Start CareerOS.cmd</strong> double-click karo.</p>
   <p>Double-click <strong>Start CareerOS.cmd</strong> in the project folder to open CareerOS on Windows.</p>
   <p><a href="http://127.0.0.1:4173/">Open laptop app</a> · <a href="https://salmanflash.github.io/CareerOS/">Open online preview</a></p>
-</div></div><script>
+</div></div></div><script>
 if (location.protocol === 'file:') {
   document.getElementById('file-help').hidden = false;
 } else {
-window.addEventListener('flutter-first-frame',()=>document.querySelector('#boot')?.remove());
+const retry = document.getElementById('startup-retry');
+const showStartupRetry = (romanUrdu, english) => {
+  document.getElementById('startup-ur').textContent = romanUrdu;
+  document.getElementById('startup-en').textContent = english;
+  retry.hidden = false;
+};
+document.getElementById('startup').hidden = false;
+retry.addEventListener('click', () => location.reload());
+const slowStart = setTimeout(() => showStartupRetry(
+  'Pehli dafa app khulne mein zyada waqt lag sakta hai.',
+  'The first launch can take longer.',
+), 8000);
+window.addEventListener('flutter-first-frame', () => {
+  clearTimeout(slowStart);
+  document.getElementById('boot').remove();
+}, {once:true});
 window.careerosDownloadCalendar = text => {
   const url = URL.createObjectURL(new Blob([text], {type:'text/calendar;charset=utf-8'}));
   const link = document.createElement('a');
@@ -109,6 +140,10 @@ for (const src of ['backup.js', 'flutter_bootstrap.js']) {
   const script = document.createElement('script');
   script.src = src;
   script.async = false;
+  if (src === 'flutter_bootstrap.js') script.addEventListener('error', () => {
+    clearTimeout(slowStart);
+    showStartupRetry('App ki files load nahi ho sakin.', 'Could not load the app files.');
+  }, {once:true});
   document.body.append(script);
 }
 }
