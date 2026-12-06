@@ -122,6 +122,9 @@ void main() {
       }, {});
       final result = await collectPublicFeed(previous, (key) async {
         if (key == 'cern') throw const FormatException('Partial page');
+        if (key == ukFundingSource) {
+          return {'results': [], 'total': 0, 'start': 0};
+        }
         if (key == 'hackathons') {
           return {
             'data': [],

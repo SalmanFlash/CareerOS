@@ -160,4 +160,85 @@ void main() {
       );
     },
   );
+
+  final announcement = {
+    'title': 'University scholarship applications announced',
+    'link': '/government/news/university-scholarships--2',
+    'public_timestamp': '2020-09-04T07:23:00Z',
+    'format': 'world_news_story',
+    'application_deadline': 'ignored',
+  };
+  Map<String, dynamic> fundingResponse(List<Map<String, dynamic>> entries) => {
+    'results': entries,
+    'total': entries.length,
+    'start': 0,
+  };
+
+  test(
+    'funding search makes one fixed public request and keeps headline data',
+    () async {
+      final calls = <Uri>[];
+      final payload = await fetchBoardData(ukFundingSource, (uri) async {
+        calls.add(uri);
+        return fundingResponse([
+          announcement,
+          {...announcement, 'title': 'Embassy reception'},
+        ]);
+      });
+      final request = calls.single;
+      expect(
+        request.origin + request.path,
+        'https://www.gov.uk/api/search.json',
+      );
+      expect(request.queryParameters, {
+        'q': 'scholarships',
+        'count': '12',
+        'order': '-public_timestamp',
+        'filter_world_locations': 'pakistan',
+        'filter_format': 'world_news_story',
+        'fields': 'title,link,public_timestamp,format',
+      });
+      final item = parseBoard(ukFundingSource, payload).single;
+      expect(item.toJson(), {
+        'id': 'govuk-university-scholarships--2',
+        'title': announcement['title'],
+        'location': '',
+        'url': 'https://www.gov.uk/government/news/university-scholarships--2',
+        'source': ukFundingSource,
+        'sourceUpdatedAt': '2020-09-04T07:23:00.000Z',
+      });
+      expect(
+        BoardSnapshot.fromJson(
+          BoardSnapshot(DateTime.utc(2026), [item]).toJson(),
+        ).listings.single.sourceUpdatedAt,
+        item.sourceUpdatedAt,
+      );
+    },
+  );
+
+  test('funding source rejects partial, duplicate and unsafe results', () {
+    expect(parseBoard(ukFundingSource, fundingResponse([])), isEmpty);
+    final malformed = [
+      {
+        ...fundingResponse([announcement]),
+        'total': 15,
+      },
+      fundingResponse([announcement, announcement]),
+      for (final path in [
+        '//example.org/government/news/substitution',
+        '/government/news/../substitution',
+        '/government/news/scholarships?tracking=1',
+      ])
+        fundingResponse([
+          {...announcement, 'link': path},
+        ]),
+      for (final timestamp in ['2099-01-01T12:00:00Z', '2020-02-31T12:00:00Z'])
+        fundingResponse([
+          {...announcement, 'public_timestamp': timestamp},
+        ]),
+    ];
+    for (final payload in malformed) {
+      expect(() => parseBoard(ukFundingSource, payload), throwsFormatException);
+    }
+  });
 }

@@ -8,8 +8,14 @@ class PublicFeed {
   Map<String, dynamic> toJson() => {
     'version': 1,
     'generated': generated.toUtc().toIso8601String(),
-    'boards': boards.map((k, v) => MapEntry(k, v.toJson())),
-    'failed': failed.toList(),
+    'boards': {
+      for (final entry in boards.entries)
+        if (entry.key != ukFundingSource) entry.key: entry.value.toJson(),
+    },
+    'failed': failed.where((key) => key != ukFundingSource).toList(),
+    if (boards[ukFundingSource] case final funding?)
+      'fundingAnnouncements': funding.toJson(),
+    if (failed.contains(ukFundingSource)) 'fundingAnnouncementsFailed': true,
   };
 }
 
@@ -19,22 +25,34 @@ PublicFeed readPublicFeed(Map data, DateTime now) {
   );
   final snapshots = data['boards'];
   final failed = data['failed'];
+  final fundingFailed = data['fundingAnnouncementsFailed'];
   if (data['version'] != 1 ||
       generated == null ||
       generated.isAfter(now.add(const Duration(minutes: 5))) ||
       snapshots is! Map ||
       failed is! List ||
-      failed.length > boards.length ||
-      failed.any((k) => !boards.containsKey(k)) ||
-      snapshots.keys.any((k) => !boards.containsKey(k)))
+      failed.length >= boards.length ||
+      failed.any((k) => !boards.containsKey(k) || k == ukFundingSource) ||
+      snapshots.keys.any(
+        (k) => !boards.containsKey(k) || k == ukFundingSource,
+      ) ||
+      (fundingFailed != null && fundingFailed != true)) {
     throw const FormatException();
+  }
+  // Version 1 readers before the funding panel only read boards and failed.
+  final allSnapshots = {
+    ...snapshots,
+    if (data.containsKey('fundingAnnouncements'))
+      ukFundingSource: data['fundingAnnouncements'],
+  };
   final parsed = <String, BoardSnapshot>{};
-  for (final key in snapshots.keys) {
-    final raw = snapshots[key];
+  for (final key in allSnapshots.keys) {
+    final raw = allSnapshots[key];
     if (raw is! Map ||
         raw['checked'] is! String ||
         raw['jobs'] is! List ||
-        (raw['jobs'] as List).length > 500)
+        (raw['jobs'] as List).length >
+            (key == ukFundingSource ? fundingAnnouncementLimit : 500))
       throw const FormatException();
     final checked = DateTime.tryParse(raw['checked']);
     if (checked == null || checked.isAfter(generated))
@@ -51,7 +69,7 @@ PublicFeed readPublicFeed(Map data, DateTime now) {
             'source',
           ].any((k) => job[k] is! String || (job[k] as String).length > 8192) ||
           job['source'] != key ||
-          !_validSourceId(key, job['id']) ||
+          (key != ukFundingSource && !_validSourceId(key, job['id'])) ||
           !ids.add(job['id']))
         throw const FormatException();
       for (final field in [
@@ -91,11 +109,34 @@ PublicFeed readPublicFeed(Map data, DateTime now) {
           uri.host.isEmpty ||
           uri.userInfo.isNotEmpty)
         throw const FormatException();
-      jobs.add(Listing.fromJson(job));
+      if (key == ukFundingSource) {
+        final listing = fundingAnnouncement(
+          job['title'],
+          uri.path,
+          job['sourceUpdatedAt'],
+          checked,
+        );
+        if (listing == null ||
+            listing.id != job['id'] ||
+            listing.url != job['url'] ||
+            job['location'] != '' ||
+            job['registrationUrl'] != null ||
+            job['registrationDeadline'] != null ||
+            job['startsAt'] != null ||
+            job['mode'] != null) {
+          throw const FormatException();
+        }
+        jobs.add(listing);
+      } else {
+        jobs.add(Listing.fromJson({...job}..remove('sourceUpdatedAt')));
+      }
     }
     parsed[key] = BoardSnapshot(checked, jobs);
   }
-  return PublicFeed(generated, parsed, failed.cast<String>().toSet());
+  return PublicFeed(generated, parsed, {
+    ...failed.cast<String>(),
+    if (fundingFailed == true) ukFundingSource,
+  });
 }
 
 bool _validSourceId(String source, String id) {

@@ -667,7 +667,8 @@ class _DeskState extends State<Desk> {
       for (final snapshot in feed.values)
         if (!snapshot.expired(now))
           for (final job in snapshot.listings)
-            if ((!pkOnly || job.pakistan) &&
+            if (job.source != ukFundingSource &&
+                (!pkOnly || job.pakistan) &&
                 ('${job.title} ${job.location} ${boards[job.source]}')
                     .toLowerCase()
                     .contains(query.trim().toLowerCase()))
@@ -694,8 +695,8 @@ class _DeskState extends State<Desk> {
         Text(boards.values.join('  ·  ')),
         Text(
           t(
-            'Paanch employer boards ki technical internships/co-ops, CERN Summer Student programmes, aur Hackalendar par student-tagged hackathons check hote hain. Scholarships aur doosri fellowships automatically scan nahi hotin; neeche official portals manually dekho.',
-            'Coverage: technical internships/co-ops on five employer boards, CERN Summer Student programmes, and student-tagged hackathons from Hackalendar. Scholarships and other fellowships are not scanned; browse official portals below.',
+            'Paanch employer boards ki technical internships/co-ops, CERN Summer Student programmes aur Hackalendar ke student hackathons check hote hain. UK funding announcements ka alag section neeche hai.',
+            'Coverage includes technical internships and co-ops from five employer boards, CERN Summer Student programmes and Hackalendar events tagged for students. UK funding announcements have a separate section below.',
           ),
         ),
         if (hosted)
@@ -802,6 +803,7 @@ class _DeskState extends State<Desk> {
             ),
         ],
       ], accent: true),
+      fundingAnnouncements(now),
       for (final job in matches.take(limit)) listingCard(job, now),
       if (matches.length > limit)
         link(
@@ -809,6 +811,75 @@ class _DeskState extends State<Desk> {
           () => setState(() => limit += 5),
         ),
     ];
+  }
+
+  Widget fundingAnnouncements(DateTime now) {
+    final snapshot = feed[ukFundingSource];
+    final cutoff = now.subtract(const Duration(days: 180));
+    final stories = <(Listing, DateTime)>[
+      if (snapshot != null && !snapshot.expired(now))
+        for (final item in snapshot.listings)
+          if (DateTime.tryParse(item.sourceUpdatedAt ?? '') case final date?
+              when !date.isBefore(cutoff) && !date.isAfter(now))
+            (item, date),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    return ExpansionTile(
+      title: Text(
+        t(
+          'Pakistan ke liye UK funding announcements',
+          'UK funding announcements for Pakistan',
+        ),
+      ),
+      children: [
+        panel([
+          Text(
+            t(
+              'GOV.UK ki scholarship aur fellowship khabrein. Applications ab open hain ya nahi, eligibility aur deadline programme ke page par check karo.',
+              'GOV.UK publishes scholarship and fellowship news. Check the programme page for current application status, eligibility and deadlines.',
+            ),
+          ),
+          if (snapshot != null && !snapshot.expired(now))
+            Text(
+              (snapshot.stale(now) || failedBoards.contains(ukFundingSource)
+                      ? t('Saved source check: ', 'Cached source check: ')
+                      : t('Source check kiya: ', 'Source checked: ')) +
+                  pkt(snapshot.checked) +
+                  ' PKT',
+            ),
+          if (stories.isEmpty)
+            Text(
+              t(
+                'Pichlay 180 din ki koi cached announcement nazar nahi aa rahi. Upar Abhi check karo use karo.',
+                'No saved announcements from the past 180 days are available. Use Check now above.',
+              ),
+            ),
+          for (final (item, updated) in stories.take(6)) ...[
+            const Divider(),
+            titleText(item.title),
+            Text(
+              t('Source ki tareekh: ', 'Source publication or update: ') +
+                  pkt(updated) +
+                  ' PKT',
+            ),
+            link(
+              t('GOV.UK announcement kholo', 'Open GOV.UK announcement'),
+              () => openSource(
+                item.url.toJS,
+                '_blank'.toJS,
+                'noopener,noreferrer'.toJS,
+              ),
+            ),
+          ],
+          if (stories.isNotEmpty)
+            Text(
+              t(
+                'Source: GOV.UK, Open Government Licence v3.0',
+                'Source: GOV.UK, Open Government Licence v3.0',
+              ),
+            ),
+        ]),
+      ],
+    );
   }
 
   Widget sourceCoverage(String key, String name, DateTime now) {
@@ -841,7 +912,15 @@ class _DeskState extends State<Desk> {
                     ' PKT',
               ),
               Text(
-                t('Us check mein mauqay: ', 'Listings found at that check: ') +
+                (key == ukFundingSource
+                        ? t(
+                            'Us check mein announcements: ',
+                            'Announcements found at that check: ',
+                          )
+                        : t(
+                            'Us check mein mauqay: ',
+                            'Listings found at that check: ',
+                          )) +
                     snapshot.listings.length.toString(),
               ),
               if (failed)

@@ -24,6 +24,9 @@ void main() {
         calls.add(key);
         if (key == 'careem') throw const FormatException();
         if (key == 'cern') return {'content': []};
+        if (key == ukFundingSource) {
+          return {'results': [], 'total': 0, 'start': 0};
+        }
         if (key == 'hackathons') {
           return {
             'data': [],
@@ -139,4 +142,59 @@ void main() {
       expect(() => readPublicFeed(bad, now), throwsFormatException);
     }
   });
+
+  test(
+    'funding snapshots keep version 1 board keys and validate news fields',
+    () {
+      final announcement = Listing(
+        'govuk-university-scholarships',
+        'University scholarship applications announced',
+        '',
+        'https://www.gov.uk/government/news/university-scholarships',
+        ukFundingSource,
+        sourceUpdatedAt: '2026-11-18T07:23:00.000Z',
+      );
+      Map fixture() => PublicFeed(
+        now,
+        {
+          'careem': BoardSnapshot(old, [job]),
+          ukFundingSource: BoardSnapshot(old, [announcement]),
+        },
+        {ukFundingSource},
+      ).toJson();
+
+      final encoded = fixture();
+      expect(encoded['version'], 1);
+      expect(encoded['boards'].keys, ['careem']);
+      expect(encoded['failed'], isEmpty);
+      expect(encoded['fundingAnnouncementsFailed'], isTrue);
+
+      final legacy = {...encoded}
+        ..remove('fundingAnnouncements')
+        ..remove('fundingAnnouncementsFailed');
+      expect(readPublicFeed(legacy, now).boards.keys, ['careem']);
+
+      encoded['fundingAnnouncements']['jobs'][0]['description'] = 'discard';
+      final decoded = readPublicFeed(encoded, now);
+      expect(decoded.failed, {ukFundingSource});
+      expect(decoded.boards[ukFundingSource]!.checked, old);
+      expect(
+        decoded.boards[ukFundingSource]!.listings.single.toJson(),
+        announcement.toJson(),
+      );
+      expect(decoded.toJson().toString(), isNot(contains('discard')));
+
+      for (final mutation in {
+        'id': 'govuk-unrelated',
+        'url': 'https://example.org/government/news/university-scholarships',
+        'sourceUpdatedAt': '2026-11-27T07:23:00Z',
+        'registrationDeadline': '2026-12-12',
+      }.entries) {
+        final malformed = fixture();
+        malformed['fundingAnnouncements']['jobs'][0][mutation.key] =
+            mutation.value;
+        expect(() => readPublicFeed(malformed, now), throwsFormatException);
+      }
+    },
+  );
 }

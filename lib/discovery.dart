@@ -1,3 +1,6 @@
+const ukFundingSource = 'uk-funding';
+const fundingAnnouncementLimit = 12;
+
 const boards = {
   'careem': 'Careem',
   'gomotive': 'Motive',
@@ -6,6 +9,7 @@ const boards = {
   'databricks': 'Databricks',
   'cern': 'CERN Summer Students',
   'hackathons': 'Student-tagged hackathons (Hackalendar)',
+  ukFundingSource: 'GOV.UK Pakistan funding announcements',
 };
 
 final _internship = RegExp(
@@ -32,9 +36,11 @@ class Listing {
     this.registrationDeadline,
     this.startsAt,
     this.mode,
+    this.sourceUpdatedAt,
   });
   final String id, title, location, url, source;
   final String? registrationUrl, registrationDeadline, startsAt, mode;
+  final String? sourceUpdatedAt;
   bool get pakistan => _pakistan.hasMatch(location);
   bool get broadLocation => RegExp(
     r'\b(remote|online|worldwide|global)\b',
@@ -51,6 +57,7 @@ class Listing {
       'registrationDeadline': registrationDeadline,
     if (startsAt != null) 'startsAt': startsAt,
     if (mode != null) 'mode': mode,
+    if (sourceUpdatedAt != null) 'sourceUpdatedAt': sourceUpdatedAt,
   };
   factory Listing.fromJson(Map j) => Listing(
     j['id'],
@@ -62,6 +69,7 @@ class Listing {
     registrationDeadline: j['registrationDeadline'],
     startsAt: j['startsAt'],
     mode: j['mode'],
+    sourceUpdatedAt: j['sourceUpdatedAt'],
   );
 }
 
@@ -70,6 +78,7 @@ class Listing {
 List<Listing> parseBoard(String source, Map response) {
   if (source == 'cern') return parseCern(response);
   if (source == 'hackathons') return parseHackathons(response);
+  if (source == ukFundingSource) return _parseFundingAnnouncements(response);
   final jobs = response['jobs'];
   if (jobs is! List) throw const FormatException('Invalid job board');
   final result = <String, Listing>{};
@@ -123,6 +132,18 @@ class BoardSnapshot {
 Future<Map> fetchBoardData(String source, Future<Map> Function(Uri) get) async {
   if (!boards.containsKey(source))
     throw const FormatException('Unknown source');
+  if (source == ukFundingSource) {
+    return get(
+      Uri.https('www.gov.uk', '/api/search.json', {
+        'q': 'scholarships',
+        'count': fundingAnnouncementLimit.toString(),
+        'order': '-public_timestamp',
+        'filter_world_locations': 'pakistan',
+        'filter_format': 'world_news_story',
+        'fields': 'title,link,public_timestamp,format',
+      }),
+    );
+  }
   if (source != 'cern') {
     if (source == 'hackathons') {
       final events = <Map>[];
@@ -193,6 +214,89 @@ Future<Map> fetchBoardData(String source, Future<Map> Function(Uri) get) async {
       throw const FormatException('Incomplete source');
   }
   throw const FormatException('Source page limit');
+}
+
+final _fundingTitle = RegExp(
+  r'\b(scholarships?|fellowships?)\b',
+  caseSensitive: false,
+);
+final _fundingPath = RegExp(r'^/government/news/([a-z0-9]+(?:-+[a-z0-9]+)*)$');
+final _fundingTimestamp = RegExp(
+  r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$',
+);
+
+/// Normalize both direct GOV.UK results and the published copy by the same rules.
+Listing? fundingAnnouncement(
+  Object? title,
+  Object? path,
+  Object? timestamp,
+  DateTime checked,
+) {
+  if (title is! String ||
+      title.length > 500 ||
+      !_fundingTitle.hasMatch(title) ||
+      path is! String ||
+      path.length > 300 ||
+      timestamp is! String ||
+      !_fundingTimestamp.hasMatch(timestamp)) {
+    return null;
+  }
+  final match = _fundingPath.firstMatch(path);
+  final updated = DateTime.tryParse(timestamp);
+  if (match == null ||
+      match.end != path.length ||
+      updated == null ||
+      updated.toIso8601String().substring(0, 19) !=
+          timestamp.substring(0, 19) ||
+      updated.isAfter(checked.add(const Duration(minutes: 5)))) {
+    return null;
+  }
+  return Listing(
+    'govuk-${match.group(1)}',
+    title,
+    '',
+    'https://www.gov.uk$path',
+    ukFundingSource,
+    sourceUpdatedAt: updated.toIso8601String(),
+  );
+}
+
+List<Listing> _parseFundingAnnouncements(Map response) {
+  final results = response['results'];
+  final total = response['total'];
+  if (results is! List ||
+      total is! int ||
+      total < 0 ||
+      response['start'] != 0 ||
+      results.length !=
+          (total < fundingAnnouncementLimit
+              ? total
+              : fundingAnnouncementLimit)) {
+    throw const FormatException('Incomplete GOV.UK search response');
+  }
+
+  final announcements = <Listing>[];
+  final ids = <String>{};
+  final checked = DateTime.now().toUtc();
+  for (final item in results) {
+    if (item is! Map ||
+        item['title'] is! String ||
+        item['format'] != 'world_news_story') {
+      throw const FormatException('Invalid GOV.UK search result');
+    }
+    if (!_fundingTitle.hasMatch(item['title'])) continue;
+    final announcement = fundingAnnouncement(
+      item['title'],
+      item['link'],
+      item['public_timestamp'],
+      checked,
+    );
+    if (announcement == null || !ids.add(announcement.id)) {
+      throw const FormatException('Invalid or repeated GOV.UK announcement');
+    }
+    announcements.add(announcement);
+  }
+  return announcements;
 }
 
 List<Listing> parseHackathons(Map response) {
