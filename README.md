@@ -22,6 +22,8 @@ In the application editor, use **Open original listing** to check the requiremen
 
 In Progress, use **Edit application deadline** after checking the original listing. Save the Pakistan calendar date, or save a blank field to clear it. Today gives pending applications due today or tomorrow priority after urgent FAST notices. Progress keeps the date as part of the application history. **Deadline calendar file** downloads a private, generic all-day event for a pending application. The separate follow-up date still tracks your next action.
 
+Expand **Deadline reminders** on Today for confirmed FAST deadlines and pending application dates due today, tomorrow, or in the previous seven Pakistan calendar days. A listing can still appear after preparation is completed or postponed. Today shows up to three entries, or one in Exam Mode, with an optional calendar download. Application follow-ups have their own reminders. These notices appear while using CareerOS.
+
 Due and overdue follow-ups appear on Today, including when the preparation mission is already completed or skipped. Use **Follow up tomorrow** to postpone the reminder, or edit its date. Closing an application clears its follow-up. These are in-app reminders, not background notifications, and no messages are sent. Exam Mode shows at most one due follow-up card while keeping all records in Progress.
 
 Progress separates completed missions from application stage counts and shows when a record was updated and first marked Applied. That date is the day you recorded the status, not independent proof of submission. Application stages, dates and notes persist offline and are included in encrypted backups; existing records still win import conflicts.

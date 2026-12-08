@@ -58,6 +58,73 @@ void main() {
     expect(mission.deadline, '2026-12-05');
   });
 
+  test('deadline reminders use confirmed PKT dates and preserve the plan', () {
+    final day = dayAt(DateTime.utc(2028, 2, 28, 19));
+    expect(day, '2028-02-29');
+
+    Mission notice(String id, String deadline, {String state = 'planned'}) =>
+        Mission(
+          id,
+          '2028-03-05',
+          campus: 'Karachi',
+          deadline: deadline,
+          state: state,
+        );
+    Mission listing(String id, String deadline, {String state = 'planned'}) =>
+        Mission(
+          id,
+          '2028-03-05',
+          url: 'https://example.org/',
+          deadline: deadline,
+          state: state,
+        );
+
+    final plan = Plan()
+      ..missions.addAll([
+        listing('yesterday-listing', '2028-02-28'),
+        listing('today-prep-done', '2028-02-29', state: 'done')
+          ..recordApplication('preparing', day, '2028-03-01', ''),
+        notice('today-fast-z', '2028-02-29'),
+        notice('today-fast-a', '2028-02-29', state: 'running'),
+        listing('tomorrow-listing', '2028-03-01'),
+        notice('oldest-included', '2028-02-22'),
+        notice('yesterday-fast', '2028-02-28'),
+        notice('too-old', '2028-02-21'),
+        listing('too-late', '2028-03-02'),
+        notice('complete-fast', day, state: 'done'),
+        notice('skipped-fast', day, state: 'skipped'),
+        notice('suggested-only', '')..suggestedDeadline = day,
+        notice('invalid-deadline', '2028-02-30'),
+        listing('skipped-listing', day, state: 'skipped'),
+        listing('already-applied', day)
+          ..recordApplication('applied', day, day, ''),
+        listing('closed-listing', day)
+          ..recordApplication('closed', day, '', ''),
+        listing('follow-up-only', '')
+          ..recordApplication('preparing', day, day, ''),
+        notice('demo0', day),
+        Mission('growth', day, url: 'https://example.org/', deadline: day),
+      ]);
+    final before = plan.toJson();
+    final reminders = deadlineReminders(plan, day);
+    expect(
+      reminders.map(
+        (reminder) => (reminder.mission.id, reminder.kind, reminder.date),
+      ),
+      [
+        ('today-fast-a', CalendarKind.deadline, day),
+        ('today-fast-z', CalendarKind.deadline, day),
+        ('today-prep-done', CalendarKind.applicationDeadline, day),
+        ('tomorrow-listing', CalendarKind.applicationDeadline, '2028-03-01'),
+        ('yesterday-fast', CalendarKind.deadline, '2028-02-28'),
+        ('yesterday-listing', CalendarKind.applicationDeadline, '2028-02-28'),
+        ('oldest-included', CalendarKind.deadline, '2028-02-22'),
+      ],
+    );
+    expect(plan.toJson(), before);
+    expect(() => deadlineReminders(plan, '2028-02-30'), throwsFormatException);
+  });
+
   test('ICS preserves the selected PKT day and uses generic labels', () {
     final now = DateTime.parse('2026-12-02T00:01:02+05:00');
     final file = CalendarKind.deadline.eventFile(

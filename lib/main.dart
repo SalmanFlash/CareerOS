@@ -336,6 +336,7 @@ class _DeskState extends State<Desk> {
   List<Widget> daily() {
     final list = plan.today(today);
     final followUps = plan.followUps(today);
+    final deadlines = deadlineReminders(plan, today);
     return [
       eyebrow('PKT  /  ' + today),
       const SizedBox(height: 8),
@@ -352,6 +353,7 @@ class _DeskState extends State<Desk> {
           ),
         ]),
       ...gmailCards(),
+      if (deadlines.isNotEmpty) deadlineReminderPanel(deadlines),
       if (followUps.isNotEmpty)
         panel([
           eyebrow(t('Application follow-ups', 'Application follow-ups')),
@@ -1630,6 +1632,50 @@ class _DeskState extends State<Desk> {
       return;
     }
     change(() => mission.deadline = date);
+  }
+
+  Widget deadlineReminderPanel(
+    List<({Mission mission, CalendarKind kind, String date})> items,
+  ) {
+    final dueToday = items.where((item) => item.date == today).length;
+    final upcoming = items
+        .where((item) => item.date.compareTo(today) > 0)
+        .length;
+    final past = items.length - dueToday - upcoming;
+    String timing(String date) => date == today
+        ? t('Aaj due hai', 'Due today')
+        : date.compareTo(today) > 0
+        ? t('Kal due hai', 'Due tomorrow')
+        : t('Tareekh guzar gayi', 'Date passed');
+    final limit = plan.exam(today) ? 1 : 3;
+    return ExpansionTile(
+      title: Text(t('Deadlines ki yaad-dihani', 'Deadline reminders')),
+      subtitle: Text(
+        [
+          if (dueToday > 0) t('$dueToday aaj due', '$dueToday due today'),
+          if (upcoming > 0) t('$upcoming kal due', '$upcoming due tomorrow'),
+          if (past > 0) t('$past tareekhein guzar gayin', '$past dates passed'),
+        ].join(' · '),
+      ),
+      children: [
+        panel([
+          for (final (index, item) in items.take(limit).indexed) ...[
+            if (index > 0) const Divider(),
+            titleText(word(item.mission.label)),
+            Text(
+              timing(item.date) +
+                  ' · ${item.date} PKT · ' +
+                  (item.kind == CalendarKind.deadline
+                      ? 'FAST'
+                      : t('Application', 'Application')),
+            ),
+            calendarLink(item.mission, item.kind),
+          ],
+          if (items.length > limit)
+            link(t('Saara record dekho', 'View all records'), () => go(3)),
+        ]),
+      ],
+    );
   }
 
   Widget calendarLink(Mission mission, CalendarKind kind) => link(

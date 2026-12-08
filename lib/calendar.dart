@@ -66,3 +66,39 @@ enum CalendarKind {
     ].join('\r\n');
   }
 }
+
+List<({Mission mission, CalendarKind kind, String date})> deadlineReminders(
+  Plan plan,
+  String day,
+) {
+  if (!validDay(day)) throw const FormatException('Invalid reminder date');
+  final today = DateTime.parse('${day}T00:00:00Z');
+  String offsetDay(int days) =>
+      today.add(Duration(days: days)).toIso8601String().substring(0, 10);
+  final first = offsetDay(-7), last = offsetDay(1);
+  final reminders = <({Mission mission, CalendarKind kind, String date})>[];
+  for (final mission in plan.missions) {
+    if (mission.demo || mission.isGrowth) continue;
+    final kind = mission.campus.isEmpty
+        ? CalendarKind.applicationDeadline
+        : CalendarKind.deadline;
+    final date = kind.dateFor(mission);
+    if (date != null &&
+        date.compareTo(first) >= 0 &&
+        date.compareTo(last) <= 0) {
+      reminders.add((mission: mission, kind: kind, date: date));
+    }
+  }
+  return reminders..sort((a, b) {
+    final aPassed = a.date.compareTo(day) < 0;
+    final bPassed = b.date.compareTo(day) < 0;
+    if (aPassed != bPassed) return aPassed ? 1 : -1;
+    final dateOrder = aPassed
+        ? b.date.compareTo(a.date)
+        : a.date.compareTo(b.date);
+    if (dateOrder != 0) return dateOrder;
+    final kindOrder = a.kind.index.compareTo(b.kind.index);
+    if (kindOrder != 0) return kindOrder;
+    return a.mission.id.compareTo(b.mission.id);
+  });
+}
