@@ -80,13 +80,37 @@ void main() {
         '2026-11-11',
         '2026-11-15',
         'Follow up after exam',
+        eligibility: 'meets',
       );
       final restored = readBackup(writeBackup(p));
       expect(
         mergeBackup(Plan(), restored).plan.missions.single.toJson(),
         p.missions.single.toJson(),
       );
+      final receiving = readBackup(writeBackup(p));
+      receiving.missions.single.recordApplication(
+        'applied',
+        '2026-11-11',
+        '2026-11-15',
+        'Follow up after exam',
+        eligibility: 'unclear',
+      );
+      expect(
+        mergeBackup(receiving, restored).plan.missions.single.eligibility,
+        'unclear',
+      );
+      final oldBackup = jsonDecode(writeBackup(p));
+      oldBackup['plan']['missions'][0].remove('eligibility');
+      expect(readBackup(jsonEncode(oldBackup)).missions.single.eligibility, '');
       for (final edit in <void Function(Map)>[
+        (m) => m['eligibility'] = 'invented',
+        (m) => m['eligibility'] = 1,
+        (m) => m
+          ..remove('applicationStage')
+          ..remove('followUp')
+          ..remove('applicationNote')
+          ..remove('applicationUpdated')
+          ..remove('appliedOn'),
         (m) => m['applicationStage'] = 'invented',
         (m) => m['followUp'] = '2026-02-30',
         (m) => m['applicationStage'] = 'closed',

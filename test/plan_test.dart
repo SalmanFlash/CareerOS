@@ -118,6 +118,39 @@ void main() {
       expect(p.followUps(day).length, 2);
     },
   );
+  test('application eligibility survives reload and routine edits', () {
+    final mission = Mission('listing', day, url: 'https://example.com/job');
+    expect(mission.eligibility, '');
+    expect(mission.toJson(), isNot(contains('eligibility')));
+    mission.recordApplication('saved', day, '', '', eligibility: 'meets');
+    mission.recordApplication('preparing', day, day, 'Prepare one example');
+    final restored = Mission.read(mission.toJson());
+    expect(restored.eligibility, 'meets');
+    expect(restored.applicationStage, 'preparing');
+    expect(restored.state, 'planned');
+    expect(
+      Mission.read({
+        ...restored.toJson(),
+        'eligibility': 'unknown',
+      }).eligibility,
+      '',
+    );
+    expect(
+      Mission.read(
+        {...restored.toJson()}..remove('applicationStage'),
+      ).eligibility,
+      '',
+    );
+    restored.recordApplication(
+      'preparing',
+      day,
+      day,
+      restored.applicationNote,
+      eligibility: '',
+    );
+    expect(restored.toJson(), isNot(contains('eligibility')));
+    expect(restored.followUp, day);
+  });
   test('invalid application updates cannot partially mutate a record', () {
     final m = Mission('listing', day, url: 'https://example.com/job');
     final before = m.toJson();
@@ -132,6 +165,11 @@ void main() {
       );
       expect(m.toJson(), before);
     }
+    expect(
+      () => m.recordApplication('applied', day, '', '', eligibility: 'unknown'),
+      throwsFormatException,
+    );
+    expect(m.toJson(), before);
     for (final m in [
       Mission('demo0', day, url: 'https://example.com'),
       Mission('mail', day, url: 'https://example.com', campus: 'Lahore'),

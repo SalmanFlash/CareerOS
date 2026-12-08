@@ -89,6 +89,13 @@ const applicationStages = <String, Words>{
   'closed': ('Band / ab nahi karna', 'Closed'),
 };
 
+const applicationEligibilityOptions = <String, Words>{
+  '': ('Check nahi ki', 'Unchecked'),
+  'unclear': ('Abhi wazeh nahi', 'Unclear'),
+  'meets': ('Shartein poori hain', 'Requirements met'),
+  'does-not-meet': ('Shartein poori nahi', 'Requirements not met'),
+};
+
 const opportunities = [
   (
     ('Software engineering internship', 'Software engineering internship'),
@@ -220,14 +227,20 @@ class Mission {
       canTrackApplication &&
       const {'', 'saved', 'preparing'}.contains(applicationStage);
   bool get tracked => applicationStage.isNotEmpty;
+  String _eligibility = '';
+  String get eligibility => _eligibility;
+
   void recordApplication(
     String stage,
     String date,
     String nextDate,
-    String note,
-  ) {
+    String note, {
+    String? eligibility,
+  }) {
     if (!canTrackApplication ||
         !applicationStages.containsKey(stage) ||
+        (eligibility != null &&
+            !applicationEligibilityOptions.containsKey(eligibility)) ||
         !validDay(date) ||
         (stage != 'closed' && !validDay(nextDate, optional: true)) ||
         note.length > 8192)
@@ -237,6 +250,7 @@ class Mission {
     if (stage == 'applied' && appliedOn.isEmpty) appliedOn = date;
     followUp = stage == 'closed' ? '' : nextDate;
     applicationNote = note;
+    if (eligibility != null) _eligibility = eligibility;
   }
 
   int step;
@@ -286,34 +300,45 @@ class Mission {
     if (deadlineEvidence.isNotEmpty) 'deadlineEvidence': deadlineEvidence,
     if (noticeFingerprint.isNotEmpty) 'noticeFingerprint': noticeFingerprint,
     if (applicationStage.isNotEmpty) 'applicationStage': applicationStage,
+    if (eligibility.isNotEmpty) 'eligibility': eligibility,
     if (followUp.isNotEmpty) 'followUp': followUp,
     if (applicationNote.isNotEmpty) 'applicationNote': applicationNote,
     if (applicationUpdated.isNotEmpty) 'applicationUpdated': applicationUpdated,
     if (appliedOn.isNotEmpty) 'appliedOn': appliedOn,
   };
-  factory Mission.read(Map m) => Mission(
-    m['id'],
-    m['day'],
-    title: m['title'],
-    url: m['url'],
-    state: m['state'],
-    step: m['step'],
-    note: m['note'],
-    completedOn: m['completedOn'] ?? '',
-    reflection: m['reflection'] ?? '',
-    workflow: m['workflow'] ?? '',
-    campus: m['campus'] ?? '',
-    subject: m['subject'] ?? '',
-    deadline: m['deadline'] ?? '',
-    suggestedDeadline: m['suggestedDeadline'] ?? '',
-    deadlineEvidence: m['deadlineEvidence'] ?? '',
-    noticeFingerprint: m['noticeFingerprint'] ?? '',
-    applicationStage: m['applicationStage'] ?? '',
-    followUp: m['followUp'] ?? '',
-    applicationNote: m['applicationNote'] ?? '',
-    applicationUpdated: m['applicationUpdated'] ?? '',
-    appliedOn: m['appliedOn'] ?? '',
-  );
+  factory Mission.read(Map m) {
+    final mission = Mission(
+      m['id'],
+      m['day'],
+      title: m['title'],
+      url: m['url'],
+      state: m['state'],
+      step: m['step'],
+      note: m['note'],
+      completedOn: m['completedOn'] ?? '',
+      reflection: m['reflection'] ?? '',
+      workflow: m['workflow'] ?? '',
+      campus: m['campus'] ?? '',
+      subject: m['subject'] ?? '',
+      deadline: m['deadline'] ?? '',
+      suggestedDeadline: m['suggestedDeadline'] ?? '',
+      deadlineEvidence: m['deadlineEvidence'] ?? '',
+      noticeFingerprint: m['noticeFingerprint'] ?? '',
+      applicationStage: m['applicationStage'] ?? '',
+      followUp: m['followUp'] ?? '',
+      applicationNote: m['applicationNote'] ?? '',
+      applicationUpdated: m['applicationUpdated'] ?? '',
+      appliedOn: m['appliedOn'] ?? '',
+    );
+    final eligibility = m['eligibility'];
+    if (eligibility is String &&
+        mission.canTrackApplication &&
+        applicationStages.containsKey(mission.applicationStage) &&
+        applicationEligibilityOptions.containsKey(eligibility)) {
+      mission._eligibility = eligibility;
+    }
+    return mission;
+  }
 }
 
 const dailyMissionLimits = [2, 3];

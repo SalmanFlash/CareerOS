@@ -411,6 +411,7 @@ class _DeskState extends State<Desk> {
           if (m.campus.isNotEmpty) universitySource(m),
           if (m.canTrackApplication && validDay(m.deadline))
             applicationDeadlineText(m),
+          if (m.eligibility.isNotEmpty) applicationEligibilityText(m),
           if (m.canTrackApplication)
             link(
               m.tracked
@@ -1464,6 +1465,7 @@ class _DeskState extends State<Desk> {
             t('Application: ', 'Application: ') +
                 word(applicationStages[m.applicationStage]!),
           ),
+          if (m.eligibility.isNotEmpty) applicationEligibilityText(m),
           if (m.applicationUpdated.isNotEmpty)
             Text(
               t('Record update: ', 'Record updated: ') +
@@ -1524,6 +1526,27 @@ class _DeskState extends State<Desk> {
         mission.deadline +
         ' PKT',
   );
+
+  Widget applicationEligibilityText(Mission mission) => Text(
+    t('Apni eligibility ka record: ', 'Your eligibility check: ') +
+        word(applicationEligibilityOptions[mission.eligibility]!),
+  );
+
+  bool listingRecordIsCurrent(Mission mission) {
+    if (!saved ||
+        !identical(plan.find(mission.id), mission) ||
+        !mission.canTrackApplication) {
+      return false;
+    }
+    try {
+      final raw = readStore('careeros.v1'.toJS)?.toDart;
+      return raw != null &&
+          jsonEncode(Plan.read(jsonDecode(raw)).toJson()) ==
+              jsonEncode(plan.toJson());
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<void> listingDeadlineEditor(Mission mission) async {
     final form = GlobalKey<FormState>();
@@ -1591,18 +1614,9 @@ class _DeskState extends State<Desk> {
       ),
     );
     if (date == null || !mounted || date == original) return;
-    try {
-      final raw = readStore('careeros.v1'.toJS)?.toDart;
-      if (!identical(plan.find(mission.id), mission) ||
-          !mission.canTrackApplication ||
-          mission.deadline != original ||
-          mission.url != originalUrl ||
-          raw == null ||
-          jsonEncode(Plan.read(jsonDecode(raw)).toJson()) !=
-              jsonEncode(plan.toJson())) {
-        throw const FormatException();
-      }
-    } catch (_) {
+    if (mission.deadline != original ||
+        mission.url != originalUrl ||
+        !listingRecordIsCurrent(mission)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -1746,6 +1760,9 @@ class _DeskState extends State<Desk> {
 
   Future<void> applicationEditor(Mission mission) async {
     final form = GlobalKey<FormState>();
+    final original = jsonEncode(mission.toJson());
+    final source = Uri.tryParse(mission.url);
+    var eligibility = mission.eligibility;
     var stage = mission.applicationStage.isEmpty
         ? 'saved'
         : mission.applicationStage;
@@ -1786,6 +1803,44 @@ class _DeskState extends State<Desk> {
                       )
                       .toList(),
                   onChanged: (v) => update(() => stage = v!),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  t(
+                    'Apni eligibility record karne se pehle asli listing check karo.',
+                    'Check the original listing before recording your eligibility.',
+                  ),
+                ),
+                if (source != null &&
+                    source.scheme == 'https' &&
+                    source.host.isNotEmpty &&
+                    source.userInfo.isEmpty)
+                  link(
+                    t('Asli listing kholo', 'Open original listing'),
+                    () => openSource(
+                      source.toString().toJS,
+                      '_blank'.toJS,
+                      'noopener,noreferrer'.toJS,
+                    ),
+                  ),
+                DropdownButtonFormField<String>(
+                  initialValue: eligibility,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: t(
+                      'Apni eligibility ka record',
+                      'Your eligibility check',
+                    ),
+                  ),
+                  items: applicationEligibilityOptions.entries
+                      .map(
+                        (option) => DropdownMenuItem(
+                          value: option.key,
+                          child: Text(word(option.value)),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) => eligibility = value!,
                 ),
                 TextFormField(
                   initialValue: followUp,
@@ -1839,12 +1894,27 @@ class _DeskState extends State<Desk> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    if (jsonEncode(mission.toJson()) != original ||
+        !listingRecordIsCurrent(mission)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t(
+              'Application record save nahi hua. App dobara kholo aur phir try karo.',
+              'Could not save the application record. Reopen the app and try again.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     change(
       () => mission.recordApplication(
         stage,
         dayAt(DateTime.now()),
         followUp,
         note,
+        eligibility: eligibility,
       ),
     );
   }

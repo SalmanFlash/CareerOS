@@ -16,6 +16,7 @@ const _fields = {
   'deadlineEvidence',
   'noticeFingerprint',
   'applicationStage',
+  'eligibility',
   'followUp',
   'applicationNote',
   'applicationUpdated',
@@ -101,7 +102,9 @@ Plan readBackup(String text) {
         (mission.state != 'done' &&
             (mission.completedOn.isNotEmpty || mission.reflection.isNotEmpty)))
       throw const FormatException();
+    final eligibility = m['eligibility'] as String? ?? '';
     if (!{'', ...applicationStages.keys}.contains(mission.applicationStage) ||
+        !applicationEligibilityOptions.containsKey(eligibility) ||
         !_date(mission.followUp, optional: true) ||
         !_date(mission.applicationUpdated, optional: true) ||
         !_date(mission.appliedOn, optional: true) ||
@@ -111,6 +114,7 @@ Plan readBackup(String text) {
         (mission.applicationStage == 'applied' && mission.appliedOn.isEmpty) ||
         (!mission.tracked &&
             [
+              eligibility,
               mission.followUp,
               mission.applicationUpdated,
               mission.appliedOn,
