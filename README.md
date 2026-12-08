@@ -78,7 +78,7 @@ Under **Mauqay → Abhi check karo** (Opportunities → Check now), the browser 
 
 Each successful check replaces that board's local snapshot, removing listings that have disappeared. A failed check keeps previous results with their original timestamp. Results older than 24 hours are marked cached, and those older than seven days are hidden. The app limits refreshes to once per minute per session. Missions you already created remain in Progress.
 
-Also included are personal listing intake, two demo listings, guided GitHub/LinkedIn drafts, bilingual mission tracking, Exam Mode and device-local persistence. Actual independent Gmail authorization remains unverified. Cloud sync, AI and push notifications are later milestones. User-entered notes, drafts and titles stay in their original language.
+Also included are personal listing intake, two demo listings, guided GitHub/LinkedIn drafts, bilingual mission tracking, Exam Mode and device-local persistence. Actual independent Gmail authorization remains unverified. Automatic sync and push notifications are later milestones. User-entered notes, drafts and titles stay in their original language.
 
 Use **Source coverage** in Opportunities to see each source separately: never checked, recent, cached or hidden after seven days, with its last successful check and matching count. A failed refresh retains its earlier timestamp. The overall timestamp is explicitly the most recent successful source check, not proof that all sources succeeded. Direct checks include the employer boards, CERN Summer Student programmes, Hackalendar events tagged for students and the GOV.UK funding announcements described below. HEC, USEFP and Erasmus Mundus remain manual research portals. Any original programme listing can be added manually.
 
@@ -92,6 +92,21 @@ Hackathon discovery uses Hackalendar's documented no-key CORS JSON API, filtered
 
 **UK funding announcements for Pakistan** appears in Opportunities. It shows up to six GOV.UK scholarship and fellowship headlines published or updated within the past 180 days, drawn from a fixed query for news tagged Pakistan. Check the original programme page for the current cycle, eligibility and deadline. Opening a headline links to its official GOV.UK announcement. The section has its own source check time under **Source coverage**. It stays outside listing search and mission creation. HEC, USEFP and Erasmus Mundus remain separate manual sources. Contains public sector information licensed under the Open Government Licence v3.0. [GOV.UK Search API](https://docs.publishing.service.gov.uk/repos/search-api/using-the-search-api.html) · [GOV.UK reuse terms](https://www.gov.uk/help/terms-conditions) · [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)
 
-Every guided mission has **Help with this step** (Roman Urdu: **Is step mein madad**). It explains What, Why, How, Learn and Next for the current step, including listing checks, university notices, practice missions and each GitHub/LinkedIn workflow. This is explicitly labeled offline, rules-based guidance, not AI generation. It sends no requests and does not change your notes, checkpoint, application status or completion record. A local model remains a later integration; this guidance works without one.
+Every guided mission has **Help with this step** (Roman Urdu: **Is step mein madad**). It explains What, Why, How, Learn and Next for the current step, including listing checks, university notices, practice missions and each GitHub/LinkedIn workflow. This is explicitly labeled offline, rules-based guidance, not AI generation. It sends no requests and does not change your notes, checkpoint, application status or completion record. The guide works offline with no local model setup.
+
+### Optional local AI on Windows
+
+The laptop's step guide offers **Try local AI**. The existing guide stays available while a separate dialog asks the model for one short suggestion. CareerOS sends only a built-in category, step number and language. The suggestion is displayed as text and stays out of missions and backups.
+
+To enable it, use an existing Ollama installation on 127.0.0.1:11434 with the local GGUF model `qwen3:1.7b` already downloaded and Ollama cloud features disabled. Ollama supports `OLLAMA_NO_CLOUD=1` in the runtime environment after restart. CareerOS confirms the local-only status and model metadata before generating a suggestion. The model download listed by Ollama is about 1.4 GB. [Ollama local-only setup](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features) · [Qwen3 1.7B](https://ollama.com/library/qwen3:1.7b)
+
+Launch CareerOS from a PowerShell window in this folder with the setting below. Close any existing CareerOS launcher first so the new process picks up the setting.
+
+```powershell
+$env:CAREEROS_LOCAL_COACH = '1'
+& '.\Start CareerOS.cmd'
+```
+
+The default launcher uses the rules-based guide. If the runtime is missing, does not report cloud disabled, or times out, close the suggestion dialog to return to the guide. This option is available on the loopback Windows build. The hosted app provides the rules-based guide. The model API path can be tested with fixtures, and real inference still needs verification on a prepared laptop. [Ollama generate API](https://docs.ollama.com/api/generate)
 
 In **Progress**, choose **Calendar file** on an active FAST notice with a confirmed deadline or an open application with a follow-up date. Due follow-ups offer the same action in **Today**. The `.ics` download contains one all-day event on the saved date with a generic title. Import it once in your preferred calendar and set any alert there. If the date changes, edit the imported event in that calendar. The file can be created offline and contains no notice subject, application title, notes or links. For Google Calendar, use **Settings → Import & export** on a computer. [Google Calendar import instructions](https://support.google.com/calendar/answer/37118?hl=en)

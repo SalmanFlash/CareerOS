@@ -20,7 +20,7 @@ test('packaged offline shell leaves OAuth and private API routes on the network'
     URL,Request,Response, fetch:async()=>{if(!online)throw Error('offline');return {ok:true,tag:'latest public snapshot'};}, self:{location:{origin:'http://127.0.0.1:4173'},addEventListener:(name,fn)=>events[name]=fn},
     caches:{open:async()=>({match:async()=> 'cached shell'})}
   });
-  for(const path of ['/gmail/setup?lang=en','/gmail/callback?code=secret','/api/gmail']){
+  for(const path of ['/gmail/setup?lang=en','/gmail/callback?code=secret','/api/gmail','/api/local-coach']){
     let intercepted=false;
     events.fetch({request:{method:'GET',url:'http://127.0.0.1:4173'+path,mode:'navigate'},respondWith(){intercepted=true;}});
     assert.equal(intercepted,false,path);

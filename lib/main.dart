@@ -1142,9 +1142,24 @@ class _DeskState extends State<Desk> {
                   ),
                 ),
               ),
+            if (!hosted)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Text(
+                  t(
+                    'Optional local AI ko sirf kaam ki category, step aur zabaan milti hai.',
+                    'Optional local AI receives only the task category, step and language.',
+                  ),
+                ),
+              ),
           ],
         ),
         actions: [
+          if (!hosted)
+            TextButton(
+              onPressed: () => showLocalCoach(mission),
+              child: Text(t('Local AI try karo', 'Try local AI')),
+            ),
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: Text(t('Wapas', 'Back')),
@@ -1152,6 +1167,101 @@ class _DeskState extends State<Desk> {
         ],
       ),
     );
+  }
+
+  Future<void> showLocalCoach(Mission mission) async {
+    final suggestion = requestLocalCoach(mission);
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t('Local AI ki tajweez', 'Local AI suggestion')),
+        scrollable: true,
+        content: FutureBuilder<String?>(
+          future: suggestion,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return Text(
+                t(
+                  'Laptop par model ka intezar ho raha hai…',
+                  'Waiting for the model on this laptop…',
+                ),
+              );
+            }
+            if (snapshot.hasError) {
+              return Text(
+                t(
+                  'Local model se jawab nahi mila. Step ki rehnumai abhi available hai.',
+                  'The local model did not return a suggestion. The step guide is still available.',
+                ),
+              );
+            }
+            if (snapshot.data case final text?) {
+              return Text(
+                t(
+                      'Tajweez ko asli source se check kar lo.',
+                      'Check this suggestion against the original source.',
+                    ) +
+                    '\n\n' +
+                    text,
+              );
+            }
+            return Text(
+              t(
+                'Local AI band hai. Laptop setup README mein hai.',
+                'Local AI is off. See the README for laptop setup.',
+              ),
+            );
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(t('Step par wapas', 'Back to step guide')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<String?> requestLocalCoach(Mission mission) async {
+    final category = mission.campus.isNotEmpty
+        ? 'notice'
+        : switch (mission.id) {
+            'demo0' => 'cv',
+            'demo1' => 'research',
+            _ =>
+              growthWorkflows.containsKey(mission.workflowKey)
+                  ? mission.workflowKey
+                  : 'listing',
+          };
+    final options =
+        {
+              'method': 'POST',
+              'credentials': 'omit',
+              'redirect': 'error',
+              'signal': requestTimeout(28000),
+              'headers': {
+                'Content-Type': 'application/json',
+                'X-CareerOS-Local-Coach': '1',
+              },
+              'body': jsonEncode({
+                'category': category,
+                'step': mission.step,
+                'language': plan.english ? 'en' : 'ur-Latn',
+              }),
+            }.jsify()
+            as JSObject;
+    final response = await fetchBoard('/api/local-coach'.toJS, options).toDart;
+    final body = (await response.text().toDart).toDart;
+    if (body.length > 4096) throw const FormatException();
+    final data = jsonDecode(body);
+    if (data is! Map) throw const FormatException();
+    if (!response.ok && data['error'] == 'disabled') return null;
+    final text = data['suggestion'];
+    if (!response.ok || text is! String || text.trim().isEmpty) {
+      throw const FormatException();
+    }
+    return text;
   }
 
   List<Widget> guide(Mission m) => [
