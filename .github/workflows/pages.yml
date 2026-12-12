@@ -31,7 +31,7 @@ jobs:
           flutter pub get
           flutter analyze
           flutter test
-          node --test test/gmail.test.mjs test/offline.test.mjs test/backup.test.mjs test/local-coach.test.mjs
+          node --test test/gmail.test.mjs test/offline.test.mjs test/backup.test.mjs test/local-coach.test.mjs test/plan-store.test.mjs
           flutter build web --release --no-web-resources-cdn --no-wasm-dry-run --pwa-strategy none --base-href /CareerOS/ --dart-define=CAREEROS_HOSTED=true
           dart run tool/public_feed.dart
           node tool/offline.mjs

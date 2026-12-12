@@ -23,6 +23,16 @@ extension type _Response(JSObject _) implements JSObject {
 external JSString? readStore(JSString key);
 @JS('localStorage.setItem')
 external void writeStore(JSString key, JSString value);
+@JS('careerosOpenPlan')
+external JSPromise<JSString> openPlanStore(
+  JSString? legacy,
+  JSBoolean legacyValid,
+  JSBoolean legacyReadable,
+);
+@JS('careerosSavePlan')
+external JSPromise<JSNumber?> savePlanStore(JSNumber revision, JSString raw);
+@JS('location.reload')
+external void reloadApp();
 @JS('window.open')
 external void openSource(JSString url, JSString target, JSString features);
 @JS('careerosOfflineStatus')
@@ -90,6 +100,12 @@ class _DeskState extends State<Desk> {
   int limit = 5;
   DateTime? lastAttempt;
   bool saved = true, unreadable = false;
+  bool openingPlan = true, planConflict = false, legacyChanged = false;
+  int? storageRevision;
+  int planEditCount = 0, savedEditCount = 0;
+  Future<void> planWrites = Future<void>.value();
+  bool importSaving = false;
+  Plan? legacyRecovery;
   late String today;
   Timer? clock;
   String? focus;
@@ -117,13 +133,7 @@ class _DeskState extends State<Desk> {
     } catch (_) {
       /* A fresh search replaces unusable cached public data. */
     }
-    try {
-      final raw = readStore('careeros.v1'.toJS)?.toDart;
-      if (raw != null) plan = Plan.read(jsonDecode(raw));
-    } catch (_) {
-      saved = false;
-      unreadable = true;
-    }
+    unawaited(loadPlan());
     appStatusListener = ((JSAny? _) {
       if (mounted && tab == 4) setState(() {});
     }).toJS;
@@ -145,27 +155,96 @@ class _DeskState extends State<Desk> {
     super.dispose();
   }
 
-  void change(VoidCallback action) => setState(() {
-    action();
-    if (unreadable) return;
+  Future<void> loadPlan() async {
+    String? raw;
+    Plan? previous;
+    var readable = false, valid = false;
     try {
-      writeStore('careeros.v1'.toJS, jsonEncode(plan.toJson()).toJS);
-      saved = true;
+      raw = readStore('careeros.v1'.toJS)?.toDart;
+      readable = true;
+      previous = raw == null ? Plan() : Plan.read(jsonDecode(raw));
+      valid = true;
     } catch (_) {
-      saved = false;
+      // Never seed a missing database with an unreadable legacy plan.
     }
-  });
+    try {
+      final result =
+          jsonDecode(
+                (await openPlanStore(
+                  raw?.toJS,
+                  valid.toJS,
+                  readable.toJS,
+                ).toDart).toDart,
+              )
+              as Map;
+      final loadedRaw = result['raw'] as String?;
+      final loaded = loadedRaw == null
+          ? Plan()
+          : Plan.read(jsonDecode(loadedRaw));
+      if (!mounted) return;
+      setState(() {
+        plan = loaded;
+        storageRevision = result['revision'] as int;
+        legacyChanged = result['legacyChanged'] == true;
+        if (legacyChanged && raw != null) legacyRecovery = previous;
+        openingPlan = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        plan = previous ?? Plan();
+        saved = false;
+        unreadable = !valid;
+        openingPlan = false;
+      });
+    }
+  }
+
+  Future<int?> commitPlan(int revision, String raw) async =>
+      (await savePlanStore(revision.toJS, raw.toJS).toDart)?.toDartInt;
+
+  Future<bool> change(VoidCallback action) {
+    if (importSaving) return Future.value(false);
+    setState(action);
+    final edit = ++planEditCount;
+    if (storageRevision == null || planConflict) return Future.value(false);
+    final raw = jsonEncode(plan.toJson());
+    final write = planWrites.then((_) async {
+      if (planConflict) return false;
+      try {
+        final next = await commitPlan(storageRevision!, raw);
+        if (next == null) {
+          planConflict = true;
+          saved = false;
+        } else {
+          storageRevision = next;
+          savedEditCount = edit;
+          saved = true;
+        }
+      } catch (_) {
+        saved = false;
+      }
+      if (mounted) setState(() {});
+      return saved;
+    });
+    planWrites = write.then<void>((_) {});
+    return write;
+  }
+
   void go(int i) => setState(() {
     focus = null;
     tab = i;
   });
-  void add(Mission m) {
-    change(() {
-      if (plan.find(m.id) == null) plan.missions.add(m);
+  Future<void> add(Mission m, {bool start = false}) async {
+    final applied = await change(() {
+      if (plan.find(m.id) == null) {
+        if (start) m.state = 'running';
+        plan.missions.add(m);
+      }
       tab = 0;
-      focus = null;
+      focus = start ? m.id : null;
     });
-    if (!plan.today(today).contains(m))
+    if (applied && mounted && !start && !plan.today(today).contains(m))
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -252,6 +331,11 @@ class _DeskState extends State<Desk> {
   );
   @override
   Widget build(BuildContext context) {
+    if (openingPlan) {
+      return const Scaffold(
+        body: Center(child: Text('CareerOS plan load ho raha hai…')),
+      );
+    }
     final wide = MediaQuery.sizeOf(context).width >= 850;
     final active = plan.find(focus ?? '');
     final content = active != null
@@ -303,12 +387,41 @@ class _DeskState extends State<Desk> {
                   key: ValueKey(focus ?? tab),
                   padding: EdgeInsets.all(wide ? 32 : 18),
                   children: [
-                    if (!saved)
+                    if (planConflict)
+                      panel([
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            t(
+                              'CareerOS ki doosri window ne naya plan save kiya. Is window ki unsaved tabdeeliyan backup mein rakh sakte ho.',
+                              'Another CareerOS window saved a newer plan. You can export this window’s unsaved edits before reloading.',
+                            ),
+                          ),
+                        ),
+                        link(
+                          t('Backup settings', 'Backup settings'),
+                          () => go(4),
+                        ),
+                        link(
+                          t('Saved plan dobara kholo', 'Reload saved plan'),
+                          () => reloadApp(),
+                        ),
+                      ])
+                    else if (!saved)
                       panel([
                         Text(
                           t(
                             'Data save nahi ho saka. Is session ki tabdeeliyan refresh par kho sakti hain.',
                             'Storage is unavailable. Session changes may be lost on refresh.',
+                          ),
+                        ),
+                      ]),
+                    if (legacyChanged)
+                      panel([
+                        Text(
+                          t(
+                            'Purani CareerOS storage mein alag plan mila. Current plan khula hai. Purani copy Settings se export kar sakte ho agar available ho.',
+                            'Earlier CareerOS storage differs. The current plan is open. You can export the earlier copy in Settings if it is readable.',
                           ),
                         ),
                       ]),
@@ -475,10 +588,13 @@ class _DeskState extends State<Desk> {
           ]),
         ],
       ),
-      Text(
-        t('Is device par save hota hai.', 'Saved on this device.'),
-        style: const TextStyle(color: Colors.white60),
-      ),
+      if (saved)
+        Text(
+          savedEditCount == planEditCount
+              ? t('Is device par save hai.', 'Saved on this device.')
+              : t('Is device par save ho raha hai…', 'Saving to this device…'),
+          style: const TextStyle(color: Colors.white60),
+        ),
     ];
   }
 
@@ -1534,21 +1650,8 @@ class _DeskState extends State<Desk> {
         word(applicationEligibilityOptions[mission.eligibility]!),
   );
 
-  bool listingRecordIsCurrent(Mission mission) {
-    if (!saved ||
-        !identical(plan.find(mission.id), mission) ||
-        !mission.canTrackApplication) {
-      return false;
-    }
-    try {
-      final raw = readStore('careeros.v1'.toJS)?.toDart;
-      return raw != null &&
-          jsonEncode(Plan.read(jsonDecode(raw)).toJson()) ==
-              jsonEncode(plan.toJson());
-    } catch (_) {
-      return false;
-    }
-  }
+  bool listingRecordIsCurrent(Mission mission) =>
+      identical(plan.find(mission.id), mission) && mission.canTrackApplication;
 
   Future<void> listingDeadlineEditor(Mission mission) async {
     final form = GlobalKey<FormState>();
@@ -1616,9 +1719,12 @@ class _DeskState extends State<Desk> {
       ),
     );
     if (date == null || !mounted || date == original) return;
-    if (mission.deadline != original ||
-        mission.url != originalUrl ||
-        !listingRecordIsCurrent(mission)) {
+    final current =
+        mission.deadline == original &&
+        mission.url == originalUrl &&
+        listingRecordIsCurrent(mission);
+    final applied = current && await change(() => mission.deadline = date);
+    if (!applied && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -1629,9 +1735,7 @@ class _DeskState extends State<Desk> {
           ),
         ),
       );
-      return;
     }
-    change(() => mission.deadline = date);
   }
 
   Widget deadlineReminderPanel(
@@ -1940,8 +2044,21 @@ class _DeskState extends State<Desk> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    if (jsonEncode(mission.toJson()) != original ||
-        !listingRecordIsCurrent(mission)) {
+    final current =
+        jsonEncode(mission.toJson()) == original &&
+        listingRecordIsCurrent(mission);
+    final applied =
+        current &&
+        await change(
+          () => mission.recordApplication(
+            stage,
+            dayAt(DateTime.now()),
+            followUp,
+            note,
+            eligibility: eligibility,
+          ),
+        );
+    if (!applied && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -1952,17 +2069,7 @@ class _DeskState extends State<Desk> {
           ),
         ),
       );
-      return;
     }
-    change(
-      () => mission.recordApplication(
-        stage,
-        dayAt(DateTime.now()),
-        followUp,
-        note,
-        eligibility: eligibility,
-      ),
-    );
   }
 
   Future<void> refreshGmail() async {
@@ -2155,11 +2262,7 @@ class _DeskState extends State<Desk> {
                         noticeFingerprint: notice['fingerprint'],
                         note: notice['excerpt'],
                       );
-                      add(m);
-                      change(() {
-                        m.state = 'running';
-                        focus = m.id;
-                      });
+                      add(m, start: true);
                     })
                   else
                     link(t('Progress dekho', 'View progress'), () => go(3)),
@@ -2370,7 +2473,7 @@ class _DeskState extends State<Desk> {
     );
   }
 
-  Future<void> exportMissions() async {
+  Future<void> exportMissions([Plan? earlier]) async {
     if (backupBusy) return;
     setState(() {
       backupBusy = true;
@@ -2382,7 +2485,7 @@ class _DeskState extends State<Desk> {
       final password = await backupPassword(true);
       if (password == null || !mounted) return;
       final encrypted = (await encryptBackup(
-        writeBackup(plan).toJS,
+        writeBackup(earlier ?? plan).toJS,
         password.toJS,
       ).toDart).toDart;
       if (mounted)
@@ -2421,22 +2524,12 @@ class _DeskState extends State<Desk> {
       final incoming = readBackup(
         (await decryptBackup(encrypted.toJS, password.toJS).toDart).toDart,
       );
-      final before = readStore('careeros.v1'.toJS)?.toDart;
-      if (before == null &&
-          jsonEncode(plan.toJson()) != jsonEncode(Plan().toJson())) {
+      await planWrites;
+      if (!mounted) return;
+      final before = storageRevision;
+      final beforeEdits = planEditCount;
+      if (!saved || before == null || planConflict)
         throw const FormatException();
-      }
-      if (before != null) {
-        final disk = readBackup(
-          jsonEncode({
-            'format': 'careeros-missions',
-            'version': 1,
-            'plan': jsonDecode(before),
-          }),
-        );
-        if (jsonEncode(disk.toJson()) != jsonEncode(plan.toJson()))
-          throw const FormatException();
-      }
       final merge = mergeBackup(plan, incoming);
       if (!mounted) return;
       final approved = await showDialog<bool>(
@@ -2460,11 +2553,25 @@ class _DeskState extends State<Desk> {
         ),
       );
       if (approved != true || !mounted) return;
-      if (readStore('careeros.v1'.toJS)?.toDart != before)
+      await planWrites;
+      if (!mounted) return;
+      if (!saved ||
+          planConflict ||
+          storageRevision != before ||
+          planEditCount != beforeEdits)
         throw const FormatException();
-      // localStorage.setItem is atomic; update the live UI only after it succeeds.
-      writeStore('careeros.v1'.toJS, jsonEncode(merge.plan.toJson()).toJS);
+      importSaving = true;
+      final next = await commitPlan(before, jsonEncode(merge.plan.toJson()));
+      if (!mounted) return;
+      if (next == null) {
+        setState(() {
+          planConflict = true;
+          saved = false;
+        });
+        throw const FormatException();
+      }
       setState(() {
+        storageRevision = next;
         plan = merge.plan;
         preparedBackup = '';
         backupMessage = t(
@@ -2481,6 +2588,7 @@ class _DeskState extends State<Desk> {
           ),
         );
     } finally {
+      importSaving = false;
       if (mounted) setState(() => backupBusy = false);
     }
   }
@@ -2670,6 +2778,11 @@ class _DeskState extends State<Desk> {
             ),
         ],
       ),
+      if (!backupBusy && legacyRecovery != null)
+        link(
+          t('Purani plan copy export karo', 'Export earlier recovery copy'),
+          () => exportMissions(legacyRecovery),
+        ),
       if (backupBusy) Text(t('Kaam ho raha hai…', 'Working…')),
       if (backupMessage.isNotEmpty) Text(backupMessage),
     ]),

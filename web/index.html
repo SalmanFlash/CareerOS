@@ -136,7 +136,7 @@ if ('serviceWorker' in navigator) window.addEventListener('load',async()=>{
   } catch { setOfflineStatus('unavailable'); }
 });
 else setOfflineStatus('unavailable');
-for (const src of ['backup.js', 'flutter_bootstrap.js']) {
+for (const src of ['backup.js', 'plan-store.js', 'flutter_bootstrap.js']) {
   const script = document.createElement('script');
   script.src = src;
   script.async = false;
