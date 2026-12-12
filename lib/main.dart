@@ -1624,6 +1624,11 @@ class _DeskState extends State<Desk> {
               link(t('Naam badlo', 'Rename'), () => edit(m)),
             for (final kind in CalendarKind.values)
               if (kind.dateFor(m) != null) calendarLink(m, kind),
+            if (m.active)
+              link(
+                t('Plan ki tareekh badlo', 'Change planned date'),
+                () => editMissionDay(m),
+              ),
             if (m.state != 'done' &&
                 (m.state == 'skipped' || m.day.compareTo(today) > 0))
               link(
@@ -1638,6 +1643,21 @@ class _DeskState extends State<Desk> {
         ),
       ]),
   ];
+
+  Future<void> editMissionDay(Mission mission) async {
+    final original = mission.day;
+    final date = await choosePlanDate(
+      original,
+      dialogTitle: ('Mission ki tareekh', 'Mission planned date'),
+      fieldLabel: ('Plan ki tareekh', 'Planned date'),
+    );
+    if (date == null || !mounted || date == original) return;
+    if (identical(plan.find(mission.id), mission) &&
+        mission.active &&
+        mission.day == original) {
+      await change(() => mission.day = date);
+    }
+  }
 
   Widget applicationDeadlineText(Mission mission) => Text(
     t('Apply karne ki aakhri tareekh: ', 'Application deadline: ') +
@@ -2692,20 +2712,36 @@ class _DeskState extends State<Desk> {
   }
 
   Future<void> editExamEnd() async {
-    final form = GlobalKey<FormState>();
     final original = plan.examUntil;
+    final date = await choosePlanDate(
+      original,
+      dialogTitle: ('Exam Mode ka aakhri din', 'Exam Mode end date'),
+      fieldLabel: ('Aakhri din', 'End date'),
+    );
+    if (date == null || !mounted || date == original) return;
+    if (plan.examUntil == original) {
+      await change(() => plan.examUntil = date);
+    }
+  }
+
+  Future<String?> choosePlanDate(
+    String original, {
+    required Words dialogTitle,
+    required Words fieldLabel,
+  }) {
+    final form = GlobalKey<FormState>();
     var value = original;
-    final date = await showDialog<String>(
+    return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: Text(t('Exam Mode ka aakhri din', 'Exam Mode end date')),
+        title: Text(word(dialogTitle)),
         content: Form(
           key: form,
           child: TextFormField(
             initialValue: original,
             decoration: InputDecoration(
-              labelText: t('Aakhri din', 'End date'),
+              labelText: word(fieldLabel),
               helperText: 'YYYY-MM-DD · PKT',
             ),
             onChanged: (text) => value = text.trim(),
@@ -2735,10 +2771,6 @@ class _DeskState extends State<Desk> {
         ],
       ),
     );
-    if (date == null || !mounted || date == original) return;
-    if (plan.examUntil == original) {
-      await change(() => plan.examUntil = date);
-    }
   }
 
   List<Widget> settings() => [
