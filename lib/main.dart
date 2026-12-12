@@ -2691,6 +2691,56 @@ class _DeskState extends State<Desk> {
     ];
   }
 
+  Future<void> editExamEnd() async {
+    final form = GlobalKey<FormState>();
+    final original = plan.examUntil;
+    var value = original;
+    final date = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text(t('Exam Mode ka aakhri din', 'Exam Mode end date')),
+        content: Form(
+          key: form,
+          child: TextFormField(
+            initialValue: original,
+            decoration: InputDecoration(
+              labelText: t('Aakhri din', 'End date'),
+              helperText: 'YYYY-MM-DD · PKT',
+            ),
+            onChanged: (text) => value = text.trim(),
+            validator: (text) {
+              final date = (text ?? '').trim();
+              if (!validDay(date)) {
+                return t(
+                  'Sahi tareekh YYYY-MM-DD mein likho.',
+                  'Enter a valid date as YYYY-MM-DD.',
+                );
+              }
+              if (date.compareTo(dayAt(DateTime.now())) < 0) {
+                return t(
+                  'Aaj ya us ke baad ki tareekh chuno.',
+                  'Choose today or a later date.',
+                );
+              }
+              return null;
+            },
+          ),
+        ),
+        actions: [
+          link(t('Wapas', 'Cancel'), () => Navigator.pop(ctx)),
+          button(t('Save karo', 'Save'), () {
+            if (form.currentState!.validate()) Navigator.pop(ctx, value);
+          }),
+        ],
+      ),
+    );
+    if (date == null || !mounted || date == original) return;
+    if (plan.examUntil == original) {
+      await change(() => plan.examUntil = date);
+    }
+  }
+
   List<Widget> settings() => [
     eyebrow('CareerOS'),
     heading('Settings'),
@@ -2730,8 +2780,8 @@ class _DeskState extends State<Desk> {
         title: const Text('Exam Mode'),
         subtitle: Text(
           t(
-            'Saat din ke liye workload kam karo.',
-            'Reduce workload for seven days.',
+            'Saat din ke liye workload kam karo. Aakhri din badal sakte ho.',
+            'Reduce workload for seven days. You can change the end date.',
           ),
         ),
         value: plan.exam(today),
@@ -2741,8 +2791,10 @@ class _DeskState extends State<Desk> {
               : '',
         ),
       ),
-      if (plan.exam(today))
-        Text(t('Aakhri din: ', 'Last day: ') + plan.examUntil),
+      if (plan.exam(today)) ...[
+        Text(t('Aakhri din: ', 'Last day: ') + plan.examUntil + ' PKT'),
+        link(t('Aakhri din badlo', 'Edit end date'), editExamEnd),
+      ],
     ]),
     panel([
       titleText(t('Is device ka workspace', 'Device workspace')),
