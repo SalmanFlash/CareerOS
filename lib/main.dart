@@ -97,6 +97,7 @@ class _DeskState extends State<Desk> {
   String publicStatus = 'loading';
   DateTime? publicChecked;
   String query = '';
+  String progressStage = '';
   int limit = 5;
   DateTime? lastAttempt;
   bool saved = true, unreadable = false;
@@ -232,6 +233,7 @@ class _DeskState extends State<Desk> {
   }
 
   void go(int i) => setState(() {
+    if (tab != i) progressStage = '';
     focus = null;
     tab = i;
   });
@@ -1507,6 +1509,12 @@ class _DeskState extends State<Desk> {
       ),
     ], accent: true),
   ];
+  Iterable<Mission> get progressMissions => progressStage.isEmpty
+      ? plan.missions.reversed
+      : plan.missions.reversed.where(
+          (m) => m.canTrackApplication && m.applicationStage == progressStage,
+        );
+
   List<Widget> progress() => [
     eyebrow(t('Mera record', 'My record')),
     const SizedBox(height: 8),
@@ -1545,6 +1553,28 @@ class _DeskState extends State<Desk> {
                 ),
           ],
         ),
+        DropdownButtonFormField<String>(
+          initialValue: progressStage,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: t(
+              'Application stage se filter karo',
+              'Filter by application stage',
+            ),
+          ),
+          items: [
+            DropdownMenuItem(
+              value: '',
+              child: Text(t('Saare missions', 'All missions')),
+            ),
+            for (final stage in applicationStages.entries)
+              DropdownMenuItem(
+                value: stage.key,
+                child: Text(word(stage.value)),
+              ),
+          ],
+          onChanged: (stage) => setState(() => progressStage = stage ?? ''),
+        ),
       ]),
     if (plan.missions.isEmpty)
       Text(
@@ -1552,8 +1582,15 @@ class _DeskState extends State<Desk> {
           'Pehla mission banane par yahan nazar aayega.',
           'Your first mission will appear here.',
         ),
+      )
+    else if (progressMissions.isEmpty)
+      Text(
+        t(
+          'Is stage mein koi application nahi hai.',
+          'No applications in this stage.',
+        ),
       ),
-    for (final m in plan.missions.reversed)
+    for (final m in progressMissions)
       panel([
         eyebrow((m.demo ? 'DEMO   /   ' : '') + stateName(m)),
         titleText(word(m.label)),
@@ -1636,6 +1673,7 @@ class _DeskState extends State<Desk> {
                 () => change(() {
                   m.day = today;
                   m.state = 'planned';
+                  progressStage = '';
                   tab = 0;
                 }),
               ),

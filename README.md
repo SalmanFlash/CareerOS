@@ -26,7 +26,7 @@ Expand **Deadline reminders** on Today for confirmed FAST deadlines and pending 
 
 Due and overdue follow-ups appear on Today, including when the preparation mission is already completed or skipped. Use **Follow up tomorrow** to postpone the reminder, or edit its date. Closing an application clears its follow-up. These are in-app reminders, not background notifications, and no messages are sent. Exam Mode shows at most one due follow-up card while keeping all records in Progress.
 
-Progress separates completed missions from application stage counts and shows when a record was updated and first marked Applied. That date is the day you recorded the status, not independent proof of submission. Application stages, dates and notes persist offline and are included in encrypted backups; existing records still win import conflicts.
+Progress separates completed missions from application stage counts and shows when a record was updated and first marked Applied. Use **Filter by application stage** to find tracked applications, or choose **All missions** to see the full history. That date is the day you recorded the status, not independent proof of submission. Application stages, dates and notes persist offline and are included in encrypted backups; existing records still win import conflicts.
 
 ## Guided GitHub and LinkedIn drafts
 
