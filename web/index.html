@@ -114,7 +114,8 @@ window.careerosCheckUpdate = async () => {
 };
 
 setOfflineStatus('loading');
-if ('serviceWorker' in navigator) window.addEventListener('load',async()=>{
+// Let the app render before the offline worker downloads a second copy of its assets.
+if ('serviceWorker' in navigator) window.addEventListener('flutter-first-frame',async()=>{
   try {
     const registration = await navigator.serviceWorker.register('offline.js', {updateViaCache:'none'});
     offlineRegistration = registration;
@@ -134,7 +135,7 @@ if ('serviceWorker' in navigator) window.addEventListener('load',async()=>{
     await navigator.serviceWorker.ready;
     setOfflineStatus('ready');
   } catch { setOfflineStatus('unavailable'); }
-});
+}, {once:true});
 else setOfflineStatus('unavailable');
 for (const src of ['backup.js', 'plan-store.js', 'flutter_bootstrap.js']) {
   const script = document.createElement('script');
