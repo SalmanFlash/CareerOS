@@ -38,7 +38,7 @@ Plan readBackup(String text) {
     throw const FormatException();
   final plan = data['plan'];
   if (plan is! Map ||
-      plan['version'] != 1 ||
+      !{1, 2}.contains(plan['version']) ||
       plan['english'] is! bool ||
       plan['examUntil'] is! String ||
       !_date(plan['examUntil'], optional: true) ||
@@ -51,6 +51,7 @@ Plan readBackup(String text) {
           'examUntil',
           'dailyMissionLimit',
           'missions',
+          'weeklyReflections',
         }.contains(k),
       ))
     throw const FormatException();
@@ -137,9 +138,15 @@ String writeBackup(Plan plan) {
 }
 
 class BackupMerge {
-  BackupMerge(this.plan, this.added, this.kept);
+  BackupMerge(
+    this.plan,
+    this.added,
+    this.kept, {
+    required this.reflectionsAdded,
+    required this.reflectionsKept,
+  });
   final Plan plan;
-  final int added, kept;
+  final int added, kept, reflectionsAdded, reflectionsKept;
 }
 
 BackupMerge mergeBackup(Plan current, Plan incoming) {
@@ -160,8 +167,21 @@ BackupMerge mergeBackup(Plan current, Plan incoming) {
     result.missions.add(Mission.read(mission.toJson()));
     added++;
   }
-  // The receiving plan supplies the preferences and existing mission records.
+  var reflectionsAdded = 0;
+  for (final entry in incoming.weeklyReflections.entries) {
+    result.weeklyReflections.putIfAbsent(entry.key, () {
+      reflectionsAdded++;
+      return entry.value;
+    });
+  }
+  // Merge adds records and weeks while keeping the receiving preferences.
   if (result.missions.length > 2000) throw const FormatException();
   writeBackup(result);
-  return BackupMerge(result, added, kept);
+  return BackupMerge(
+    result,
+    added,
+    kept,
+    reflectionsAdded: reflectionsAdded,
+    reflectionsKept: incoming.weeklyReflections.length - reflectionsAdded,
+  );
 }

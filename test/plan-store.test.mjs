@@ -148,3 +148,33 @@ test('an aborted save preserves the stored revision and allows retry', async () 
   store.beforeCommit(() => {});
   assert.equal(await store.save(0, updated), 1);
 });
+
+test('weekly plan format participates in the same revision transactions', async () => {
+  const store = fixture();
+  const reflectionPlan = { ...JSON.parse(legacy), version: 2 };
+  const reflections = { '2026-12-14': 'Exact weekly note\n' };
+  const reflectionRaw = JSON.stringify({ ...reflectionPlan, weeklyReflections: reflections });
+  assert.equal((await store.open(legacy, true, true)).revision, 0);
+  for (const invalid of [
+    reflectionPlan,
+    { ...reflectionPlan, weeklyReflections: [] },
+    { ...reflectionPlan, weeklyReflections: {} },
+    { ...reflectionPlan, weeklyReflections: 'wrong type' },
+    { ...reflectionPlan, version: 1, weeklyReflections: reflections },
+    { ...reflectionPlan, version: 3, weeklyReflections: reflections },
+  ]) {
+    await assert.rejects(store.save(0, JSON.stringify(invalid)), /Invalid plan data/);
+  }
+  assert.equal(store.row().raw, legacy);
+  assert.equal(await store.save(0, reflectionRaw), 1);
+  assert.equal(await store.save(0, updated), null);
+  assert.deepEqual(await store.open(legacy, true, true), {
+    raw: reflectionRaw, revision: 1, legacyChanged: false,
+  });
+  assert.equal(await store.save(1, updated), 2);
+
+  const migrated = fixture();
+  assert.deepEqual(await migrated.open(reflectionRaw, true, true), {
+    raw: reflectionRaw, revision: 0, legacyChanged: false,
+  });
+});

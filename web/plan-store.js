@@ -69,8 +69,14 @@
     } catch {
       // Parser errors can include pieces of the user's plan.
     }
-    if (!plan || plan.version !== 1 || typeof plan.english !== 'boolean' ||
+    if (!plan || ![1, 2].includes(plan.version) || typeof plan.english !== 'boolean' ||
         typeof plan.examUntil !== 'string' || !Array.isArray(plan.missions)) {
+      throw new Error('Invalid plan data');
+    }
+    const reflections = plan.weeklyReflections;
+    if ((plan.version === 1 && reflections !== undefined) ||
+        (plan.version === 2 && (!reflections || typeof reflections !== 'object' ||
+          Array.isArray(reflections) || Object.keys(reflections).length === 0))) {
       throw new Error('Invalid plan data');
     }
   }

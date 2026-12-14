@@ -174,6 +174,45 @@ bool validDay(String value, {bool optional = false}) {
   return date != null && date.toIso8601String().substring(0, 10) == value;
 }
 
+const maxWeeklyReflectionLength = 1200;
+
+String reviewWeekStart(String day) {
+  if (!validDay(day)) throw const FormatException('Invalid review day');
+  final date = DateTime.parse('${day}T00:00:00Z');
+  return date
+      .subtract(Duration(days: date.weekday - DateTime.monday))
+      .toIso8601String()
+      .substring(0, 10);
+}
+
+bool _isReviewWeek(String week) {
+  if (week.length != 10) return false;
+  final date = DateTime.tryParse(week + 'T00:00:00Z');
+  return date != null &&
+      date.weekday == DateTime.monday &&
+      date.toIso8601String().substring(0, 10) == week;
+}
+
+Map<String, String> _readWeeklyReflections(Object? value) {
+  if (value is! Map || value.isEmpty) {
+    throw const FormatException('Missing weekly reflections');
+  }
+  final reflections = <String, String>{};
+  for (final entry in value.entries) {
+    final week = entry.key;
+    final note = entry.value;
+    if (week is! String ||
+        !_isReviewWeek(week) ||
+        note is! String ||
+        note.length > maxWeeklyReflectionLength ||
+        note.trim().isEmpty) {
+      throw const FormatException('Invalid weekly reflection');
+    }
+    reflections[week] = note;
+  }
+  return reflections;
+}
+
 class Mission {
   Mission(
     this.id,
@@ -351,6 +390,7 @@ class Plan {
   String examUntil = '';
   int dailyMissionLimit = dailyMissionLimits.first;
   final missions = <Mission>[];
+  final weeklyReflections = <String, String>{};
   List<Mission> followUps(String day) =>
       missions
           .where(
@@ -451,22 +491,31 @@ class Plan {
 
   Mission? find(String id) => missions.where((m) => m.id == id).firstOrNull;
   Map<String, dynamic> toJson() => {
-    'version': 1,
+    'version': weeklyReflections.isEmpty ? 1 : 2,
     'english': english,
     'examUntil': examUntil,
     if (dailyMissionLimit != dailyMissionLimits.first)
       'dailyMissionLimit': dailyMissionLimit,
     'missions': missions.map((m) => m.toJson()).toList(),
+    if (weeklyReflections.isNotEmpty)
+      'weeklyReflections': {...weeklyReflections},
   };
   factory Plan.read(Map map) {
-    if (map['version'] != 1) throw const FormatException('Unknown version');
+    final version = map['version'];
+    if (version is! int) throw const FormatException('Unknown version');
+    final reflections = switch (version) {
+      1 when !map.containsKey('weeklyReflections') => <String, String>{},
+      2 => _readWeeklyReflections(map['weeklyReflections']),
+      _ => throw const FormatException('Unknown version'),
+    };
     return Plan()
       ..english = map['english']
       ..examUntil = map['examUntil']
       ..dailyMissionLimit =
           readDailyMissionLimit(map['dailyMissionLimit']) ??
           dailyMissionLimits.first
-      ..missions.addAll((map['missions'] as List).map((m) => Mission.read(m)));
+      ..missions.addAll((map['missions'] as List).map((m) => Mission.read(m)))
+      ..weeklyReflections.addAll(reflections);
   }
   Plan();
 }

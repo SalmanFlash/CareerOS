@@ -210,6 +210,114 @@ void main() {
       }
     },
   );
+  test('review weeks start on Monday in Pakistan calendar time', () {
+    expect(
+      reviewWeekStart(dayAt(DateTime.utc(2027, 1, 3, 18, 59))),
+      '2026-12-28',
+    );
+    expect(reviewWeekStart(dayAt(DateTime.utc(2027, 1, 3, 19))), '2027-01-04');
+    expect(reviewWeekStart('2028-03-05'), '2028-02-28');
+    expect(() => reviewWeekStart('2028-02-30'), throwsFormatException);
+  });
+
+  test(
+    'weekly reflections round trip while legacy backups preserve their shape',
+    () {
+      final plan = fixture();
+      final legacy = jsonDecode(writeBackup(plan));
+      expect(legacy['version'], 1);
+      expect(legacy['plan']['version'], 1);
+      expect(legacy['plan'], isNot(contains('weeklyReflections')));
+      expect(readBackup(jsonEncode(legacy)).weeklyReflections, isEmpty);
+
+      const week = '2026-12-14';
+      const reflection = '  What worked\nAgla qadam: آزمائش  ';
+      plan.weeklyReflections[week] = reflection;
+      final revised = jsonDecode(writeBackup(plan));
+      expect(revised['version'], 1);
+      expect(revised['plan']['version'], 2);
+      expect(readBackup(jsonEncode(revised)).toJson(), plan.toJson());
+      expect(Plan.read(revised['plan']).weeklyReflections[week], reflection);
+
+      plan.weeklyReflections.clear();
+      expect(plan.toJson(), legacy['plan']);
+    },
+  );
+
+  test('invalid reflection shapes and plan versions fail closed', () {
+    const week = '2026-12-14';
+    final plan = fixture().toJson();
+    for (final modified in <Map<String, dynamic>>[
+      {...plan, 'version': 2},
+      {
+        ...plan,
+        'weeklyReflections': {week: 'Wrong version'},
+      },
+      {
+        ...plan,
+        'version': 3,
+        'weeklyReflections': {week: 'Unknown version'},
+      },
+      for (final invalid in [
+        null,
+        'note',
+        <String>[],
+        <String, String>{},
+        {'2026-12-15': 'Not Monday'},
+        {'2026-02-30': 'Invalid date'},
+        {week: 42},
+        {week: '  \n  '},
+        {week: 'x' * (maxWeeklyReflectionLength + 1)},
+      ])
+        {...plan, 'version': 2, 'weeklyReflections': invalid},
+    ]) {
+      expect(() => Plan.read(modified), throwsFormatException);
+      expect(
+        () => readBackup(
+          jsonEncode({
+            'format': 'careeros-missions',
+            'version': 1,
+            'plan': modified,
+          }),
+        ),
+        throwsFormatException,
+      );
+    }
+  });
+
+  test('merge imports reflection-only backups and keeps receiving text', () {
+    const matchingWeek = '2026-12-14';
+    const earlierWeek = '2026-12-07';
+    final current = fixture()..english = true;
+    current.weeklyReflections[matchingWeek] = 'Keep local reflection';
+    final incoming = Plan()
+      ..weeklyReflections.addAll({
+        matchingWeek: 'Conflicting reflection',
+        earlierWeek: 'Missing reflection',
+      });
+    final result = mergeBackup(current, readBackup(writeBackup(incoming)));
+    expect(result.added, 0);
+    expect(result.kept, 0);
+    expect(result.reflectionsAdded, 1);
+    expect(result.reflectionsKept, 1);
+    expect(result.plan.weeklyReflections, {
+      matchingWeek: 'Keep local reflection',
+      earlierWeek: 'Missing reflection',
+    });
+    expect(result.plan.english, isTrue);
+    expect(
+      result.plan.missions.single.toJson(),
+      current.missions.single.toJson(),
+    );
+    expect(current.weeklyReflections.keys, [matchingWeek]);
+    expect(incoming.weeklyReflections[matchingWeek], 'Conflicting reflection');
+
+    final repeat = mergeBackup(result.plan, incoming);
+    expect(repeat.reflectionsAdded, 0);
+    expect(repeat.reflectionsKept, 2);
+    expect(repeat.plan.toJson(), result.plan.toJson());
+  });
+
   test('unsupported schemas and duplicate ids cannot partially import', () {
     final data = jsonDecode(writeBackup(fixture()));
     data['plan']['missions'].add(data['plan']['missions'][0]);

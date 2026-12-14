@@ -1521,6 +1521,7 @@ class _DeskState extends State<Desk> {
     heading('Progress'),
     const SizedBox(height: 18),
     weeklyReview(),
+    weeklyReflection(),
     panel([
       eyebrow(t('Mukammal missions', 'Completed missions')),
       heading(
@@ -1933,6 +1934,108 @@ class _DeskState extends State<Desk> {
       ),
       link(t('Aaj ka plan kholo', 'Open today'), () => go(0)),
     ]);
+  }
+
+  Widget weeklyReflection() {
+    final week = reviewWeekStart(today);
+    final note = plan.weeklyReflections[week];
+    final history =
+        plan.weeklyReflections.keys.where((day) => day != week).toList()
+          ..sort((a, b) => b.compareTo(a));
+    return panel([
+      titleText(t('Hafte ki reflection', 'Weekly reflection')),
+      Text(weekRange(week)),
+      if (note != null) SelectableText(note),
+      link(
+        note == null
+            ? t('Reflection likho', 'Add reflection')
+            : t('Reflection badlo', 'Edit reflection'),
+        () => weeklyReflectionEditor(week),
+      ),
+      if (history.isNotEmpty)
+        ExpansionTile(
+          title: Text(t('Pichlay haftay', 'Past weeks')),
+          children: [
+            for (final day in history)
+              ListTile(
+                title: Text(t('$day ka hafta', 'Week of $day')),
+                onTap: () => weeklyReflectionEditor(day),
+              ),
+          ],
+        ),
+    ]);
+  }
+
+  String weekRange(String monday) {
+    final sunday = dayAt(
+      DateTime.parse('${monday}T00:00:00Z').add(const Duration(days: 6)),
+    );
+    return '$monday – $sunday PKT';
+  }
+
+  Future<void> weeklyReflectionEditor(String week) async {
+    final editingPlan = plan;
+    final original = editingPlan.weeklyReflections[week];
+    final form = GlobalKey<FormState>();
+    var draft = original ?? '';
+    final entered = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text(t('Hafte ki reflection', 'Weekly reflection')),
+        content: Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
+            children: [
+              Text(weekRange(week)),
+              Text(
+                t(
+                  'Kya acha raha? Kahan atkay? Agle hafte kya badlogay?',
+                  'What worked? What blocked you? What will you change next week?',
+                ),
+              ),
+              TextFormField(
+                initialValue: draft,
+                maxLines: 5,
+                maxLength: maxWeeklyReflectionLength,
+                decoration: const InputDecoration(labelText: 'Reflection'),
+                onChanged: (value) => draft = value,
+                validator: (value) =>
+                    (value ?? '').length > maxWeeklyReflectionLength
+                    ? t('Note chhota karo.', 'Shorten this note.')
+                    : null,
+              ),
+              if (original != null)
+                Text(
+                  t(
+                    'Is haftay ki reflection hatane ke liye field khaali karke save karo.',
+                    'To remove this week’s reflection, clear the field and save.',
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          link(t('Wapas', 'Cancel'), () => Navigator.pop(ctx)),
+          button(t('Reflection save karo', 'Save reflection'), () {
+            if (form.currentState!.validate()) Navigator.pop(ctx, draft);
+          }),
+        ],
+      ),
+    );
+    if (entered == null || !mounted || !identical(plan, editingPlan)) return;
+    final value = entered.trim().isEmpty ? null : entered;
+    if (value == original || plan.weeklyReflections[week] != original) return;
+    await change(() {
+      if (value == null) {
+        plan.weeklyReflections.remove(week);
+      } else {
+        plan.weeklyReflections[week] = value;
+      }
+    });
   }
 
   Future<void> reflectionEditor(Mission mission) async {
@@ -2596,22 +2699,39 @@ class _DeskState extends State<Desk> {
       if (!saved || before == null || planConflict)
         throw const FormatException();
       final merge = mergeBackup(plan, incoming);
+      final hasReflections = merge.reflectionsAdded + merge.reflectionsKept > 0;
       if (!mounted) return;
       final approved = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           scrollable: true,
           title: Text(t('Import ka jaiza', 'Review import')),
-          content: Text(
-            t(
-              '${merge.added} naye missions add honge. ${merge.kept} duplicates skip honge. Existing missions aur is device ki settings ko tarjeeh milegi.',
-              '${merge.added} new missions will be added. ${merge.kept} duplicates will be skipped. This device’s preferences and existing missions take priority.',
-            ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              Text(
+                t(
+                  '${merge.added} naye missions add honge. ${merge.kept} duplicates skip honge. Existing missions aur is device ki settings ko tarjeeh milegi.',
+                  '${merge.added} new missions will be added. ${merge.kept} duplicates will be skipped. This device’s preferences and existing missions take priority.',
+                ),
+              ),
+              if (hasReflections)
+                Text(
+                  t(
+                    '${merge.reflectionsAdded} hafton ki reflections add hongi. ${merge.reflectionsKept} hafton ki is device wali reflection rakhi jayegi.',
+                    '${merge.reflectionsAdded} weekly reflections will be added. This device’s reflections take priority for ${merge.reflectionsKept} matching weeks.',
+                  ),
+                ),
+            ],
           ),
           actions: [
             link(t('Wapas', 'Cancel'), () => Navigator.pop(ctx, false)),
             button(
-              t('Missions add karo', 'Add missions'),
+              hasReflections
+                  ? t('Records import karo', 'Import records')
+                  : t('Missions add karo', 'Add missions'),
               () => Navigator.pop(ctx, true),
             ),
           ],
@@ -2639,10 +2759,17 @@ class _DeskState extends State<Desk> {
         storageRevision = next;
         plan = merge.plan;
         preparedBackup = '';
-        backupMessage = t(
-          '${merge.added} missions import ho gaye.',
-          '${merge.added} missions imported.',
-        );
+        backupMessage = [
+          t(
+            '${merge.added} missions import ho gaye.',
+            '${merge.added} missions imported.',
+          ),
+          if (hasReflections)
+            t(
+              'Haftay ki reflections import ho gayin (${merge.reflectionsAdded}).',
+              'Weekly reflections imported (${merge.reflectionsAdded}).',
+            ),
+        ].join(' ');
       });
     } catch (_) {
       if (mounted)
@@ -2883,8 +3010,8 @@ class _DeskState extends State<Desk> {
       ),
       Text(
         t(
-          'Encrypted backup apne paas save karo aur doosre device par import karo. Sirf missions aur unke notes aate hain; Gmail login aur inbox cache nahi. Ye manual transfer hai.',
-          'Save an encrypted backup and import it on another device. It contains missions and their notes, not Gmail login or inbox cache. This is a manual transfer.',
+          'Encrypted backup apne paas save karo aur doosre device par import karo. Is mein missions, notes aur haftay ki reflections hain. Gmail login aur scan cache alag save hote hain.',
+          'Save an encrypted backup and import it on another device. It contains missions, their notes and weekly reflections. CareerOS stores the Gmail connection and scan cache separately.',
         ),
       ),
       Wrap(
