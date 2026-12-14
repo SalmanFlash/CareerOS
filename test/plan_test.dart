@@ -36,6 +36,52 @@ void main() {
       expect(Plan.read(p.toJson()).recentCompletions('2026-11-19').length, 2);
     },
   );
+  test('weekly applications count the first recorded Applied day', () {
+    const reviewDay = '2027-01-03';
+    const url = 'https://example.com/job';
+    final plan = Plan();
+    for (final (id, appliedOn) in [
+      ('first', '2026-12-28'),
+      ('today', reviewDay),
+      ('old', '2026-12-27'),
+      ('future', '2027-01-04'),
+    ]) {
+      plan.missions.add(
+        Mission(id, reviewDay, url: url)
+          ..recordApplication('applied', appliedOn, '', ''),
+      );
+    }
+    plan.missions.addAll([
+      Mission('untracked', reviewDay, url: url)..markComplete(reviewDay),
+      Mission('direct-interview', reviewDay, url: url)
+        ..recordApplication('interview', reviewDay, '', ''),
+      Mission(
+        'malformed',
+        reviewDay,
+        url: url,
+        applicationStage: 'applied',
+        appliedOn: '2026-12-32',
+      ),
+      Mission(
+        'demo0',
+        reviewDay,
+        url: url,
+        applicationStage: 'applied',
+        appliedOn: reviewDay,
+      ),
+    ]);
+    plan.find('first')!.recordApplication('closed', reviewDay, '', '');
+    final reapplied = plan.find('old')!;
+    reapplied.recordApplication('preparing', reviewDay, '', '');
+    reapplied.recordApplication('applied', reviewDay, '', '');
+    expect(reapplied.appliedOn, '2026-12-27');
+    expect(plan.recentApplicationCount(reviewDay), 2);
+    expect(Plan.read(plan.toJson()).recentApplicationCount(reviewDay), 2);
+    expect(
+      () => plan.recentApplicationCount('2026-02-30'),
+      throwsFormatException,
+    );
+  });
   const day = '2026-11-04';
   test(
     'growth drafts survive reload, pause for exams and cannot become applications',

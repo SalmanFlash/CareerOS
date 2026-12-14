@@ -1890,6 +1890,7 @@ class _DeskState extends State<Desk> {
 
   Widget weeklyReview() {
     final recent = plan.recentCompletions(today);
+    final applications = plan.recentApplicationCount(today);
     final unknown = plan.missions
         .where((m) => !m.demo && m.state == 'done' && m.completedOn.isEmpty)
         .length;
@@ -1898,6 +1899,12 @@ class _DeskState extends State<Desk> {
       titleText(
         recent.length.toString() +
             t(' missions complete mark kiye', ' missions marked complete'),
+      ),
+      Text(
+        t(
+          'Pehli baar Applied mark ki gayi applications ($applications)',
+          'Applications first marked Applied ($applications)',
+        ),
       ),
       Text(
         t(

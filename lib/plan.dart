@@ -413,11 +413,15 @@ class Plan {
     ].take(examMode ? 1 : dailyMissionLimit).toList();
   }
 
-  List<Mission> recentCompletions(String day) {
+  String _reviewStart(String day) {
     if (!validDay(day)) throw const FormatException();
-    final first = DateTime.parse(
+    return DateTime.parse(
       day + 'T00:00:00Z',
     ).subtract(const Duration(days: 6)).toIso8601String().substring(0, 10);
+  }
+
+  List<Mission> recentCompletions(String day) {
+    final first = _reviewStart(day);
     return missions
         .where(
           (m) =>
@@ -429,6 +433,20 @@ class Plan {
         )
         .toList()
       ..sort((a, b) => b.completedOn.compareTo(a.completedOn));
+  }
+
+  int recentApplicationCount(String day) {
+    final first = _reviewStart(day);
+    return missions
+        .where(
+          (m) =>
+              m.canTrackApplication &&
+              applicationStages.containsKey(m.applicationStage) &&
+              validDay(m.appliedOn) &&
+              m.appliedOn.compareTo(first) >= 0 &&
+              m.appliedOn.compareTo(day) <= 0,
+        )
+        .length;
   }
 
   Mission? find(String id) => missions.where((m) => m.id == id).firstOrNull;
