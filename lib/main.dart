@@ -1067,7 +1067,9 @@ class _DeskState extends State<Desk> {
       .replaceFirst('T', ' ');
   Widget listingCard(Listing job, DateTime now) {
     final board = feed[job.source]!;
-    final saved = plan.missions.any((m) => m.id == job.id || m.url == job.url);
+    final saved = plan.missions.any(
+      (m) => m.id == job.id || (!m.isGrowth && m.url == job.url),
+    );
     final old = board.stale(now) || failedBoards.contains(job.source);
     return panel([
       eyebrow(boards[job.source]!),
@@ -1417,7 +1419,9 @@ class _DeskState extends State<Desk> {
         t('Is step mein madad', 'Help with this step'),
         () => showStepHelp(m),
       ),
-      if (m.url.isNotEmpty)
+      if (m.isGrowth && validHttpsLink(m.url))
+        growthResultLink(m)
+      else if (!m.isGrowth && m.url.isNotEmpty)
         link(
           m.campus.isEmpty
               ? t('Asli listing kholo', 'Open original listing')
@@ -1642,8 +1646,18 @@ class _DeskState extends State<Desk> {
                 t('Seekh likho', 'Add reflection'),
                 () => reflectionEditor(m),
               ),
-            if (m.isGrowth)
+            if (m.isGrowth) ...[
               link(t('Draft kholo', 'Open draft'), () => openGrowth(m)),
+              if (m.state == 'done') ...[
+                if (validHttpsLink(m.url)) growthResultLink(m),
+                link(
+                  m.url.isEmpty
+                      ? t('Result ka link add karo', 'Add result link')
+                      : t('Result ka link badlo', 'Edit result link'),
+                  () => growthResultEditor(m),
+                ),
+              ],
+            ],
             if (m.canTrackApplication) ...[
               link(
                 m.tracked
@@ -1682,6 +1696,83 @@ class _DeskState extends State<Desk> {
         ),
       ]),
   ];
+
+  Widget growthResultLink(Mission mission) => link(
+    t('Result ka link kholo', 'Open result link'),
+    () =>
+        openSource(mission.url.toJS, '_blank'.toJS, 'noopener,noreferrer'.toJS),
+  );
+
+  Future<void> growthResultEditor(Mission mission) async {
+    final original = mission.url;
+    final form = GlobalKey<FormState>();
+    var draft = original;
+    final url = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text(
+          t('Apna record kiya hua result link', 'Result link (self-reported)'),
+        ),
+        content: Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
+            children: [
+              Text(
+                t(
+                  'Jis kaam ka record rakhna hai us ka link dalo, jaise apni PR ya post ka link.',
+                  'Add a link to the work you want to record, such as a pull request or post.',
+                ),
+              ),
+              TextFormField(
+                initialValue: original,
+                keyboardType: TextInputType.url,
+                decoration: InputDecoration(
+                  labelText: t('Result ka HTTPS link', 'HTTPS result URL'),
+                  errorMaxLines: 2,
+                ),
+                onChanged: (value) => draft = value.trim(),
+                validator: (value) {
+                  final entered = (value ?? '').trim();
+                  if (entered.isEmpty ||
+                      (entered.length <= 8192 && validHttpsLink(entered))) {
+                    return null;
+                  }
+                  return t(
+                    'Sahi HTTPS link likho. Link mein login details mat dalo.',
+                    'Enter a valid HTTPS link without login details.',
+                  );
+                },
+              ),
+              if (original.isNotEmpty)
+                Text(
+                  t(
+                    'Link hatane ke liye field khaali karke save karo.',
+                    'To remove the link, clear the field and save.',
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          link(t('Wapas', 'Cancel'), () => Navigator.pop(ctx)),
+          button(t('Link save karo', 'Save link'), () {
+            if (form.currentState!.validate()) Navigator.pop(ctx, draft);
+          }),
+        ],
+      ),
+    );
+    if (url == null || !mounted || url == original) return;
+    if (identical(plan.find(mission.id), mission) &&
+        mission.isGrowth &&
+        mission.state == 'done' &&
+        mission.url == original) {
+      await change(() => mission.url = url);
+    }
+  }
 
   Future<void> editMissionDay(Mission mission) async {
     final original = mission.day;
@@ -3105,7 +3196,9 @@ class _DeskState extends State<Desk> {
       change(() => m.title = name);
       return;
     }
-    final existing = plan.missions.where((x) => x.url == url).firstOrNull;
+    final existing = plan.missions
+        .where((x) => !x.isGrowth && x.url == url)
+        .firstOrNull;
     if (existing != null) {
       go(3);
       return;

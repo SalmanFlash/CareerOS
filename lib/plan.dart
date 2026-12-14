@@ -174,6 +174,14 @@ bool validDay(String value, {bool optional = false}) {
   return date != null && date.toIso8601String().substring(0, 10) == value;
 }
 
+bool validHttpsLink(String value) {
+  final uri = Uri.tryParse(value);
+  return uri != null &&
+      uri.scheme == 'https' &&
+      uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty;
+}
+
 const maxWeeklyReflectionLength = 1200;
 
 String reviewWeekStart(String day) {

@@ -63,6 +63,31 @@ void main() {
       }
     },
   );
+  test('growth result URLs do not identify listings or other drafts', () {
+    const day = '2026-12-14';
+    const link = 'https://example.com/project';
+    final current = Plan()
+      ..missions.add(
+        Mission('local-draft', day, workflow: 'readme', url: link),
+      );
+    final incoming = Plan()
+      ..missions.addAll([
+        Mission('incoming-draft', day, workflow: 'contribution', url: link),
+        Mission('source-listing', day, url: link),
+        Mission('local-draft', day, workflow: 'readme', note: 'Duplicate'),
+      ]);
+    final merged = mergeBackup(current, readBackup(writeBackup(incoming)));
+    expect(merged.added, 2);
+    expect(merged.kept, 1);
+    expect(merged.plan.missions.map((m) => m.url), [link, link, link]);
+    expect(
+      merged.plan.missions.where((m) => m.canTrackApplication).single.id,
+      'source-listing',
+    );
+    expect(merged.plan.find('local-draft')!.note, isEmpty);
+    expect(mergeBackup(merged.plan, incoming).added, 0);
+  });
+
   test(
     'application fields survive export/merge and invalid records are rejected',
     () {

@@ -80,14 +80,7 @@ Plan readBackup(String text) {
         !_date(m['suggestedDeadline'] ?? '', optional: true))
       throw const FormatException();
     final url = m['url'] as String;
-    if (url.isNotEmpty) {
-      final uri = Uri.tryParse(url);
-      if (uri == null ||
-          uri.scheme != 'https' ||
-          uri.host.isEmpty ||
-          uri.userInfo.isNotEmpty)
-        throw const FormatException();
-    }
+    if (url.isNotEmpty && !validHttpsLink(url)) throw const FormatException();
     final workflow = m['workflow'] ?? '';
     if (workflow != '' &&
         (!growthWorkflows.containsKey(workflow) ||
@@ -156,9 +149,10 @@ BackupMerge mergeBackup(Plan current, Plan incoming) {
     final duplicate =
         result.noticeMission(mission.id, mission.noticeFingerprint) != null ||
         (mission.campus.isEmpty &&
+            !mission.isGrowth &&
             mission.url.isNotEmpty &&
             result.missions.any(
-              (m) => m.campus.isEmpty && m.url == mission.url,
+              (m) => m.campus.isEmpty && !m.isGrowth && m.url == mission.url,
             ));
     if (duplicate) {
       kept++;

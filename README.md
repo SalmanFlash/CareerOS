@@ -32,7 +32,7 @@ Progress separates completed missions from application stage counts and shows wh
 
 Growth offers four local workflows: test a project README, prepare a GitHub contribution/PR description, draft a LinkedIn profile, and draft a project post. Each has three review steps and an optional outline. Add your own evidence and actual results; the app does not invent experience or metrics. These are deterministic guides, not AI-generated advice or connected GitHub/LinkedIn accounts.
 
-Draft edits and checkpoints save on this device. Use **Continue draft** to resume, **Copy draft** for manual use elsewhere, and **Open draft** in Progress to edit an older draft. Completing a workflow lets you start another while preserving previous drafts. Completion records your review; it does not publish a post, open a PR or change a repository. Exam Mode keeps these workflows out of Today while leaving them accessible from Growth. Encrypted backups preserve the draft type, text and checkpoint.
+Draft edits and checkpoints save on this device. Use **Continue draft** to resume, **Copy draft** for manual use elsewhere, and **Open draft** in Progress to edit an older draft. Completing a workflow lets you start another while preserving previous drafts. Completion records your review; it does not publish a post, open a PR or change a repository. Exam Mode keeps these workflows out of Today while leaving them accessible from Growth. For a completed draft, use **Add result link** in Progress to record your PR, commit, post, or other supporting link. CareerOS saves the link you provide and opens it when you choose **Open result link**. Encrypted backups preserve the draft type, text, checkpoint and result link.
 
 ## Back up or transfer missions
 
